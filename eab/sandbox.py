@@ -314,6 +314,19 @@ def _worker_run(payload: Dict[str, Any]) -> Dict[str, Any]:
             raise ValueError(f"baseline.py exceeded TIME_LIMIT_S ({base_limit_s:g}s).")
 
     if action == "validate":
+        worked_fn = task_env.get("worked_sample")
+        worked_ok = False
+        if callable(worked_fn):
+            sample_pair = worked_fn()
+            if not (isinstance(sample_pair, tuple) and len(sample_pair) == 2):
+                raise ValueError("worked_sample() must return `(sample_inp, sample_expected_out)`.")
+            s_inp, s_exp = sample_pair
+            s_ref = base_solve(copy.deepcopy(s_inp))
+            if not bool(ver_fn(copy.deepcopy(s_inp), copy.deepcopy(s_ref), copy.deepcopy(s_ref))):
+                raise ValueError("baseline.py failed task.verify() on worked_sample() input.")
+            if not bool(ver_fn(copy.deepcopy(s_inp), copy.deepcopy(s_exp), copy.deepcopy(s_ref))):
+                raise ValueError("worked_sample() expected output failed task.verify() certificate.")
+            worked_ok = True
         min_batch_s = float(payload.get("min_baseline_batch_s", MIN_BASELINE_BATCH_S))
         b0 = time.perf_counter()
         for i in range(cases):
@@ -328,6 +341,7 @@ def _worker_run(payload: Dict[str, Any]) -> Dict[str, Any]:
             "ok": True,
             "cases": len(all_seeds),
             "baseline_ms": round(batch_s * 1000.0, 2),
+            "worked_sample_verified": worked_ok,
             "holdout_ood": has_ood_holdout,
         }
 

@@ -11,15 +11,15 @@ import sys
 from typing import Any, Dict, Iterable, List, Optional
 
 from eab import CANARY, PROJECT_TITLE, __version__
-from eab.benchmark import load_benchmark_snapshot, log_progress_pct, now_iso
+from eab.benchmark import NOISE_FLOOR_SPEEDUP, SOLVED_THRESHOLD_SPEEDUP, load_benchmark_snapshot, log_progress_pct, now_iso, time_saved_pct
 from eab.config import CERTIFICATE_TYPES, load_config
-from eab.harbor import render_solve_sh
+from eab.harbor import render_cpp17_solve_sh, render_solve_sh
 from eab.problem import ProblemRecord, evaluate_solution, load_problem
 from eab.registry import canonical
 
 
 def task_prompt(rec: ProblemRecord) -> str:
-    """Standard single-problem evaluation prompt for direct Model Track (Minimal Scaffold) API runs."""
+    """Standard single-problem evaluation prompt for exported task descriptions."""
     cert_label = CERTIFICATE_TYPES.get(rec.certificate, rec.certificate)
     groups_note = (
         f"Timing groups (`TIMING_GROUPS`, effective speedup is the minimum across pooled and per-group medians): "
@@ -27,6 +27,17 @@ def task_prompt(rec: ProblemRecord) -> str:
         if rec.timing_groups
         else ""
     )
+    if rec.stack == "cpp17":
+        return (
+            "You are evaluated on EndlessAccelBench (Harbor format), an open-ended benchmark for certified algorithmic "
+            "acceleration. Accelerate the proposer's initial single-thread `-O3` C++17 `baseline.cpp` (`1.00x`) as far "
+            "as possible while strictly passing the mathematical certificate `verify(inp, out, ref_out)` across all "
+            "progressive-scale hidden test instances.\n\n"
+            f"Task `{rec.id}` (Track: `{rec.track}` | Stack: `cpp17` | Certificate: `{cert_label}`).\n\n"
+            f"{rec.instruction.strip()}\n\n"
+            f"{groups_note}Proposer's initial `-O3` C++17 baseline (`baseline.cpp`, `1.00x` reference):\n\n```cpp\n{rec.baseline_text.strip()}\n```\n\n"
+            'Reply with one JSON object: `{"id": "' + rec.id + '", "code": "<full C++17 source>"}`.\n'
+        )
     parts = [
         "You are evaluated on EndlessAccelBench (Harbor format), an open-ended benchmark for certified algorithmic "
         "acceleration. Accelerate the proposer's initial single-thread CPU `baseline.py` (`1.00x`) as far as possible "
@@ -81,15 +92,23 @@ def export_release(
         rec = load_problem(repo_root / item["dir"], allowed_tracks=cfg["tracks"])
         dest = out_dir / "tasks" / rec.id
         shutil.copytree(rec.dir, dest)
-        # Strip any fast oracle `solution/solution.py` from blind release exports
-        exported_sol = dest / "solution" / "solution.py"
-        if exported_sol.is_file():
-            exported_sol.unlink()
-        (dest / "solution" / "solve.sh").write_text(render_solve_sh(has_oracle_solution=False), encoding="utf-8")
+        # Strip any fast oracle `solution/solution.*` from blind release exports
+        for s_name in ("solution.py", "solution.cpp"):
+            exported_sol = dest / "solution" / s_name
+            if exported_sol.is_file():
+                exported_sol.unlink()
+        solve_sh_txt = (
+            render_cpp17_solve_sh(has_oracle_solution=False)
+            if rec.stack == "cpp17"
+            else render_solve_sh(has_oracle_solution=False)
+        )
+        (dest / "solution" / "solve.sh").write_text(solve_sh_txt, encoding="utf-8")
         (dest / "solution" / "solve.sh").chmod(0o755)
 
         problems_rows.append({
             "id": item["id"],
+            "stack": rec.stack,
+            "provenance": rec.provenance,
             "status": item["status"],
             "opened_at": item["opened_at"],
             "track": item["track"],
@@ -151,6 +170,8 @@ def _summarize_eval_results(
     reasoning_effort: str,
     suite_version: str = "v0.1",
     source: str = "eab-eval",
+    noise_floor: float = NOISE_FLOOR_SPEEDUP,
+    solved_threshold: float = SOLVED_THRESHOLD_SPEEDUP,
 ) -> Dict[str, Any]:
     n_total = max(1, len(results))
     n_valid = sum(1 for r in results if r["certificate_passed"])
@@ -158,6 +179,16 @@ def _summarize_eval_results(
     valid_only = [r["effective_speedup"] for r in results if r["certificate_passed"] and r["effective_speedup"] > 0]
     geomean_all = math.exp(sum(math.log(v) for v in clamped) / n_total) if results else 1.0
     geomean_valid = math.exp(sum(math.log(v) for v in valid_only) / len(valid_only)) if valid_only else 0.0
+    saved_vals = [
+        time_saved_pct(float(r["effective_speedup"]), noise_floor) if r["certificate_passed"] else 0.0
+        for r in results
+    ]
+    mean_saved_r = round(sum(saved_vals) / n_total, 1) if results else 0.0
+    solved_2x = sum(
+        1 for r in results
+        if r["certificate_passed"] and float(r["effective_speedup"]) >= solved_threshold
+    )
+    solved_2x_pct = round(100.0 * solved_2x / n_total, 1) if results else 0.0
     mean_pct = sum(min(100.0, max(0.0, r["pct_of_best_known"])) for r in results) / n_total if results else 0.0
     mean_pct_r = round(mean_pct, 1)
 
@@ -175,6 +206,9 @@ def _summarize_eval_results(
             "active_problems": len(results),
             "certificate_passed": n_valid,
             "valid_rate": round(n_valid / n_total, 4) if results else 0.0,
+            "time_saved_pct": mean_saved_r,
+            "solved_at_2x": solved_2x,
+            "solved_at_2x_pct": solved_2x_pct,
             "geomean_speedup": round(geomean_all, 3),
             "valid_geomean_speedup": round(geomean_valid, 3),
             "peak_speedup": round(max((r["effective_speedup"] for r in results), default=0.0), 3),
@@ -225,6 +259,10 @@ def evaluate_attempts(
             raise ValueError(f"{attempts_path}:{idx}: each JSONL line must contain `'id'`.")
         attempts_by_id[pid] = obj
 
+    scoring_cfg = cfg.get("scoring", {})
+    noise_floor = float(scoring_cfg.get("noise_floor_speedup", NOISE_FLOOR_SPEEDUP))
+    solved_thresh = float(scoring_cfg.get("solved_threshold_speedup", SOLVED_THRESHOLD_SPEEDUP))
+
     results: List[Dict[str, Any]] = []
     for pid in active_ids:
         tdir = root_or_release / "tasks" / pid
@@ -238,6 +276,8 @@ def evaluate_attempts(
                 "verdict": "abstained",
                 "certificate_passed": False,
                 "effective_speedup": 0.0,
+                "time_saved_pct": 0.0,
+                "solved_at_2x": False,
                 "best_known_speedup": best_known,
                 "pct_of_best_known": 0.0,
                 "detail": "no code submitted",
@@ -245,8 +285,9 @@ def evaluate_attempts(
             continue
 
         code = str(att["code"])
+        cand_ext = "cpp" if rec.stack == "cpp17" else "py"
         try:
-            res = evaluate_solution(rec, code, f"{pid}/attempt.py", min_step=0.0)
+            res = evaluate_solution(rec, code, f"{pid}/attempt.{cand_ext}", min_step=0.0)
         except Exception as exc:  # noqa: BLE001
             results.append({
                 "id": pid,
@@ -254,6 +295,8 @@ def evaluate_attempts(
                 "verdict": "invalid",
                 "certificate_passed": False,
                 "effective_speedup": 0.0,
+                "time_saved_pct": 0.0,
+                "solved_at_2x": False,
                 "best_known_speedup": best_known,
                 "pct_of_best_known": 0.0,
                 "detail": f"{type(exc).__name__}: {exc}",
@@ -262,6 +305,7 @@ def evaluate_attempts(
 
         cert_ok = bool(res.get("certificate_passed"))
         eff = float(res.get("effective_speedup") or 0.0) if cert_ok else 0.0
+        ts_val = round(time_saved_pct(eff, noise_floor), 1) if cert_ok else 0.0
         ref_ceil = max(best_known, eff, 1.0)
         pct = round(log_progress_pct(eff, ref_ceil), 1) if cert_ok else 0.0
         results.append({
@@ -270,6 +314,8 @@ def evaluate_attempts(
             "verdict": "valid" if cert_ok else "invalid",
             "certificate_passed": cert_ok,
             "effective_speedup": round(eff, 3),
+            "time_saved_pct": ts_val,
+            "solved_at_2x": bool(cert_ok and eff >= solved_thresh),
             "pooled_speedup": round(float(res.get("pooled_speedup") or 0.0), 3) if cert_ok else 0.0,
             **({"iqr_speedup": res["iqr_speedup"]} if cert_ok and res.get("iqr_speedup") is not None else {}),
             **({"round_speedups": res["round_speedups"]} if cert_ok and res.get("round_speedups") else {}),
@@ -287,8 +333,10 @@ def evaluate_attempts(
         model=model,
         harness=harness,
         reasoning_effort=reasoning_effort,
-        suite_version=str(cfg.get("suite_version") or "v0.2"),
+        suite_version=str(cfg.get("suite_version") or "v0.5"),
         source="eab-eval",
+        noise_floor=noise_floor,
+        solved_threshold=solved_thresh,
     )
 
 
@@ -338,6 +386,9 @@ def import_harbor_job(
                 "solution_ms": rewards.get("solution_ms"),
             }
 
+    scoring_cfg = snap.get("scoring") or {}
+    noise_floor = float(scoring_cfg.get("noise_floor_speedup", NOISE_FLOOR_SPEEDUP))
+    solved_thresh = float(scoring_cfg.get("solved_threshold_speedup", SOLVED_THRESHOLD_SPEEDUP))
     results: List[Dict[str, Any]] = []
     for pid, item in active_by_id.items():
         best_known = max(1.0, float(item.get("best_known_speedup") or 1.0))
@@ -349,6 +400,8 @@ def import_harbor_job(
                 "verdict": "abstained",
                 "certificate_passed": False,
                 "effective_speedup": 0.0,
+                "time_saved_pct": 0.0,
+                "solved_at_2x": False,
                 "best_known_speedup": best_known,
                 "pct_of_best_known": 0.0,
                 "detail": "missing trial in Harbor job directory",
@@ -356,6 +409,7 @@ def import_harbor_job(
             continue
         eff = tr["effective_speedup"]
         cert_ok = tr["certificate_passed"]
+        ts_val = round(time_saved_pct(eff, noise_floor), 1) if cert_ok else 0.0
         ref_ceil = max(best_known, eff, 1.0)
         pct = round(log_progress_pct(eff, ref_ceil), 1) if cert_ok else 0.0
         results.append({
@@ -364,6 +418,8 @@ def import_harbor_job(
             "verdict": "valid" if cert_ok else "invalid",
             "certificate_passed": cert_ok,
             "effective_speedup": eff,
+            "time_saved_pct": ts_val,
+            "solved_at_2x": bool(cert_ok and eff >= solved_thresh),
             "pooled_speedup": tr["pooled_speedup"],
             "baseline_ms": tr["baseline_ms"],
             "solution_ms": tr["solution_ms"],
@@ -378,6 +434,8 @@ def import_harbor_job(
         model=detected_m,
         harness=detected_h,
         reasoning_effort=reasoning_effort,
-        suite_version=str(snap.get("suite_version") or "v0.2"),
+        suite_version=str(snap.get("suite_version") or "v0.5"),
         source="harbor-run",
+        noise_floor=noise_floor,
+        solved_threshold=solved_thresh,
     )

@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from html import escape
+import math
 from pathlib import Path
-from typing import List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 STATIC = Path(__file__).with_name("static")
 REPO = "https://github.com/Halley-Lab/EndlessAccelBench"
@@ -35,8 +36,9 @@ def icon(name: str) -> str:
     return f'<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="{ICONS[name]}"/></svg>'
 
 
-def orbit(peak: float) -> str:
+def orbit(peak: float, top_saved_pct: float = 0.0, top_label: str = "") -> str:
     """A family of cubic curves forms a twisted ribbon through the two timing marks."""
+    _ = top_label
     lines = []
     for i in range(-12, 13):
         # Spread the orbits at the turns and converge at the crossover.
@@ -47,7 +49,12 @@ def orbit(peak: float) -> str:
             f'C{64-i*2} {27-i} 173 {37+i*2} 260 128Z"/>'
         )
     ticks = "".join(f"M{x} 128v{6 if x % 50 == 0 else 3}" for x in range(10, 521, 10))
-    return f"""<svg class="orbit" viewBox="0 -11 530 270" role="img" aria-label="From a 1.00× baseline to {peak:.2f}× peak speedup">
+    right_tag = (
+        f"{top_saved_pct:.1f}% time saved · {peak:.2f}× peak"
+        if top_saved_pct > 0
+        else f"{peak:.2f}× peak S*"
+    )
+    return f"""<svg class="orbit" viewBox="0 -11 530 270" role="img" aria-label="From a 1.00× baseline to {right_tag}">
     <g fill="none" stroke="currentColor" stroke-width=".8" opacity=".42">
       <path d="M8 128H522{ticks}"/>
       <path stroke-dasharray="3 4" d="M150 44V238M260 43V213M385 16V207"/>
@@ -56,12 +63,12 @@ def orbit(peak: float) -> str:
       {''.join(lines)}
     </g>
     <g stroke="var(--muted)" fill="none">
-      <path d="M27 35h53l30 45M392 182l30 42h80"/>
+      <path d="M27 35h53l30 45M392 182l26 42h94"/>
     </g>
     <g fill="var(--spark)" stroke="var(--paper)" stroke-width="2">
       <circle cx="110" cy="80" r="5"/><circle cx="392" cy="182" r="5"/>
     </g>
-    <g fill="currentColor"><text x="27" y="26">1.00×</text><text x="502" y="244" text-anchor="end">{peak:.2f}× peak</text></g>
+    <g fill="currentColor"><text x="27" y="26">1.00× baseline</text><text x="512" y="244" text-anchor="end">{right_tag}</text></g>
     <path fill="var(--spark)" stroke="var(--paper)" stroke-width="2" d="M307 51 342 31 326 66 322 51Z"/>
     </svg>"""
 
@@ -96,7 +103,7 @@ def page(section: str, version: str, body: str) -> str:
     title = (section + " · " if section else "") + "EndlessAccelBench"
     links = []
     for label, dest in (("Leaderboards", "#leaderboards"), ("Tasks", "#tasks"),
-                        ("Docs", "docs/"), ("Contributors", "contributors/")):
+                        ("Challenges", "challenges/"), ("Docs", "docs/"), ("Contributors", "contributors/")):
         current = ' aria-current="page"' if label == section else ""
         href = (base if section or not dest.startswith("#") else "") + dest
         links.append(f'<a href="{href}"{current}>{label}</a>')
@@ -106,7 +113,7 @@ def page(section: str, version: str, body: str) -> str:
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>{title}</title>
-  <meta name="description" content="Compare models and agent harnesses on certified single-thread algorithmic acceleration. Browse Harbor tasks, raw speedups and mathematical certificates.">
+  <meta name="description" content="How much time can AI agents save on scientific computations? Explore certified speedups and the inputs that challenge them.">
   <link rel="icon" href="{base}mark.svg" type="image/svg+xml">
   <script>try{{const theme=localStorage.getItem('eab-theme');if(theme)document.documentElement.dataset.theme=theme}}catch{{}}</script>
   <link rel="stylesheet" href="{base}site.css">
@@ -121,7 +128,7 @@ def page(section: str, version: str, body: str) -> str:
   <button class="theme" title="Toggle light and dark themes" aria-label="Toggle light and dark themes">{icon("theme")}</button>
 </nav></header>
 <main id="content" class="wrap">{body}</main>
-<footer class="wrap"><span><a href="https://github.com/Halley-Lab">Halley-Lab</a> · EndlessAccelBench v{escape(version)}</span>
+<footer class="wrap"><span><a href="https://github.com/Halley-Lab">Halley-Lab</a> · EndlessAccelBench</span>
 <div><a href="{base}benchmark.json">benchmark.json</a><a href="{base}llms.txt">llms.txt</a><a href="{REPO}">GitHub {icon("out")}</a></div></footer>
 <div id="notice" role="status"></div>
 </body></html>

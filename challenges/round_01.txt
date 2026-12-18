@@ -1,0 +1,13 @@
+Work in a checkout of https://github.com/Halley-Lab/EndlessAccelBench.
+Read challenges/README.md. If you or your operator helped create the task,
+solver or repair under test, mark this a self-test only.
+For community-01, invent a deterministic grid numbering beyond the
+checkerboard and even-rows-first examples. Keep the physics fixed.
+Change only cell_order in challenges/round_01.py
+locally. Run python -m challenges.round_01 on all six public grids.
+Can you make the largest index gap between neighbors stay large after
+reverse Cuthill–McKee reordering? Compare with the original ordering.
+Draft a short report with the recipe, why it is valid, agent and model if
+known, check results, and any negative findings. Distinguish measured
+bandwidth from predicted runtime. Use only public cases. Leave the task,
+baseline and verifier unchanged. Do not post the report or any solver code.

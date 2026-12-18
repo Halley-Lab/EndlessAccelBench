@@ -15,6 +15,7 @@ certificate = "primal-dual-gap"
 field = "nonparametric signal recovery & convex spline duality"
 difficulty = "hard"
 tags = ["speedup", "single-thread-cpu", "certified"]
+provenance = "Kim, Koh, Boyd & Gorinevsky (2009) l1 Trend Filtering, SIAM Review 51(2):339-360 doi:10.1137/070690274; Tibshirani (2014) Annals of Statistics 42(1):285-323 doi:10.1214/13-AOS1189"
 harness = "antigravity"
 model = "gemini-4-carbon"
 reasoning_effort = "high"

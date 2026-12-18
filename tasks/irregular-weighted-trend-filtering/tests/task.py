@@ -6,19 +6,47 @@ HARNESS = "antigravity"
 MODEL = "gemini-4-carbon"
 REASONING_EFFORT = "high"
 MODE = "speedup"
-CASES = 4
-ROUNDS = 5
+CASES = 6
+ROUNDS = 7
 TIME_LIMIT_S = 35.0
+TIMING_GROUPS = ("jittered_sampling", "multirate_burst_sampling")
 
 
-def _make_signals(seed, n, c_ch, dt_low, lam):
+def worked_sample():
+    """Exact 3-timestamp, 1-channel worked sample from `instruction.md` (verified automatically by `eab check`)."""
+    inp = {
+        "t": np.array([0.0, 1.0, 2.0], dtype=np.float64),
+        "Y": np.array([[0.0], [3.0], [0.0]], dtype=np.float64),
+        "W": np.array([[1.0], [1.0], [1.0]], dtype=np.float64),
+        "lam": 1.0,
+    }
+    expected_out = {
+        "X": np.array([[1.0], [1.0], [1.0]], dtype=np.float64),
+        "U": np.array([[-1.0]], dtype=np.float64),
+    }
+    return inp, expected_out
+
+
+def _make_signals(seed, n, c_ch, lam, regime):
     rng = np.random.default_rng(seed)
-    dt = rng.uniform(dt_low, 2.0, size=n - 1)
+    if regime == "multirate_burst_sampling":
+        # Bursts of dense high-rate telemetry interleaved with normal cadence intervals
+        modes = rng.choice([0, 1, 2], size=n - 1, p=[0.28, 0.52, 0.20])
+        dt = np.where(
+            modes == 0,
+            rng.uniform(0.04, 0.14, size=n - 1),
+            np.where(modes == 1, rng.uniform(0.45, 1.25, size=n - 1), rng.uniform(1.5, 2.8, size=n - 1)),
+        )
+        W = np.exp(rng.uniform(np.log(0.30), np.log(4.5), size=(n, c_ch)))
+    else:
+        dt = rng.uniform(0.55, 2.1, size=n - 1)
+        W = rng.uniform(0.50, 3.2, size=(n, c_ch))
+
     t = np.concatenate([[0.0], np.cumsum(dt)])
-    W = rng.uniform(0.50, 3.0, size=(n, c_ch))
     Y = np.zeros((n, c_ch), dtype=np.float64)
+    n_knots = min(9, max(3, n // 90))
     for ch in range(c_ch):
-        knots = [0] + sorted(rng.choice(np.arange(35, n - 35), size=7, replace=False).tolist()) + [n - 1]
+        knots = [0] + sorted(rng.choice(np.arange(20, n - 20), size=n_knots, replace=False).tolist()) + [n - 1]
         x0 = np.zeros(n, dtype=np.float64)
         val = float(rng.standard_normal())
         for a, b in zip(knots[:-1], knots[1:]):
@@ -29,17 +57,30 @@ def _make_signals(seed, n, c_ch, dt_low, lam):
     return {"t": t, "Y": Y, "W": W, "lam": float(lam)}
 
 
-def generate(seed):
-    n = 340 if int(seed) % 2 == 0 else 380
-    return _make_signals(seed, n=n, c_ch=4, dt_low=0.70, lam=5.0)
+def generate_group(seed, group, case_idx):
+    scale = min(max(int(case_idx), 0), 2)
+    specs = (
+        (520, 12, 4.8),
+        (860, 18, 5.4),
+        (1280, 26, 6.0),
+    )
+    n, c_ch, lam = specs[scale]
+    return _make_signals(seed + scale * 79, n=n, c_ch=c_ch, lam=lam, regime=group)
 
 
-def generate_holdout(seed):
-    n = 440 if int(seed) % 2 == 0 else 500
-    return _make_signals(seed, n=n, c_ch=6, dt_low=0.65, lam=5.8)
+def generate_holdout_group(seed, group, case_idx):
+    scale = min(max(int(case_idx), 0), 2)
+    specs = (
+        (760, 18, 5.2),
+        (1360, 30, 5.8),
+        (2100, 42, 6.5),
+    )
+    n, c_ch, lam = specs[scale]
+    return _make_signals(seed + 420_023 + scale * 139, n=n, c_ch=c_ch, lam=lam, regime=group)
 
 
 def verify(inp, out, ref_out):
+    _ = ref_out
     if not isinstance(out, dict) or set(out.keys()) != {"X", "U"}:
         return False
     t, Y, W, lam = inp["t"], inp["Y"], inp["W"], float(inp["lam"])

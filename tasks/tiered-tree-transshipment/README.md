@@ -2,6 +2,14 @@
 
 ## Problem Background
 
+Sato, Yamada and Kashima, [Fast Unbalanced Optimal Transport on a
+Tree](https://arxiv.org/abs/2006.02703) (NeurIPS 2020), Section 5,
+Eqs. (1)-(3), describe local creation and destruction, adding a linear
+edge toll, and merging convex subtree costs by min-sum convolution.
+This task adapts that recurrence to synthetic inventory networks with
+trades at every vertex, directional capacities and two freight tiers.
+It also asks for an integral plan and supporting prices.
+
 A warehouse with excess stock can pay to discard it, send it to its parent,
 or send it to a descendant facing a shortage. Freight rates are directional,
 and using space beyond a reserved allotment incurs a premium. A single
@@ -57,17 +65,29 @@ by taking cheapest increments first: disposal and purchases supply the
 two outside marginal prices. The result is nondecreasing, so adding the
 convex edge toll preserves the ordering by induction from the leaves.
 
-The NumPy baseline batches nodes by depth and degree, sorts their pooled
-marginals and gathers the needed ranks. It sets the root price to the
+The baseline batches one breadth-first level at a time. It sorts runs
+by parent and marginal cost, keeping multiplicities instead of expanding
+each unit. It clips subtree slopes, coalesces adjacent equal slopes and
+splits runs at tariff changes. Each
+run also stores the slope before freight. It sets the root price to the
 right marginal at zero. A downward pass takes all increments strictly
 cheaper than the parent price and as many tied units as needed for balance,
 using sibling order to distribute ties. A child's price supports its
 subtree cost at the chosen export and makes its edge optimal at the parent
 price. The implementation never calls a general LP optimizer.
 
-For maximum total directional capacity $W$ and degree $d$, dense unit tables
-cost $O(nW)$ space and up to $O(nW\log(dW))$ work. Prices often persist
-over long runs of shipment quantities. A solver can operate on slope
-changes and multiplicities rather than individual units, provided that
-it preserves the capacity and tier breakpoints and recovers compatible
-prices and integral flows when ties occur.
+For a level with $m$ nodes and $k$ incoming runs, sorting and binary
+search take $O((m+k)\log(1+m+k))$ work. Storage sums $O(m+k)$ over
+levels. A segmented merge could exploit already sorted children.
+The weighted-union approach in Section 5 also suggests reusing large
+subtrees, provided the reverse pass can recover each child's allocation
+after clipping and tariff splits.
+
+Each tariff regime has five progressive scales with a second independent
+draw at the largest scale. Holdouts increase tree
+size and route capacity and change branching and price granularity.
+The two-warehouse example in instruction.md is executable via worked_sample().
+
+Original: @2018cx with Dot (GPT-6.3 Astra, persistent).
+Revision: @2018cx with Codex (GPT-6.3 Astra, medium).
+Screening and baseline optimization: DeepSeek V4.1 Flash and GPT-6.2 Sol (high).

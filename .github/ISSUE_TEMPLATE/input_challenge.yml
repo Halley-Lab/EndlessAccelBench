@@ -1,0 +1,66 @@
+name: Challenge a speedup
+description: Change a valid input to expose a slowdown or solver error. A public recipe is enough.
+title: "[Input challenge] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Try the [open round](https://github.com/Halley-Lab/EndlessAccelBench/tree/main/challenges) or challenge any public task.
+        Keep solver code and hidden inputs private. For incorrect outputs accepted by the verifier, use the [certificate form](https://github.com/Halley-Lab/EndlessAccelBench/issues/new?template=certificate_challenge.yml).
+  - type: checkboxes
+    id: independence
+    attributes:
+      label: Independent challenge
+      description: For your own work, add a self-test to its original discussion instead. Changing agents does not change the authors.
+      options:
+        - label: Neither I nor my collaborators helped create the task, solver or repair under test.
+          required: true
+  - type: input
+    id: task_id
+    attributes:
+      label: Task ID
+      placeholder: eit-adjoint-tomography
+    validations:
+      required: true
+  - type: input
+    id: reference
+    attributes:
+      label: Round, suite version, pilot case or earlier issue
+      description: Identify the result you are challenging. For a repair, link its issue.
+      placeholder: community-01
+    validations:
+      required: true
+  - type: textarea
+    id: recipe
+    attributes:
+      label: How can we make the input?
+      description: Give a small public example or deterministic steps using a public seed, group and size. Change one property if possible.
+      placeholder: Number the grid cells by checkerboard color. Apply the same permutation to all cell-indexed arrays.
+    validations:
+      required: true
+  - type: textarea
+    id: validity
+    attributes:
+      label: What stays valid?
+      description: Explain why the input meets the original task definition. Include the unchanged baseline and verifier result if available.
+    validations:
+      required: true
+  - type: textarea
+    id: effect
+    attributes:
+      label: What might go wrong?
+      description: Identify a likely slowdown or incorrect result. Distinguish predictions from measurements. Timings are optional.
+    validations:
+      required: true
+  - type: textarea
+    id: agents
+    attributes:
+      label: Agents and tools
+      description: Name each agent, its model if known and what it contributed. Write “by hand” if you worked without an agent. Omit private logs and credentials.
+    validations:
+      required: true
+  - type: input
+    id: credit
+    attributes:
+      label: Contributor credit
+      description: We use your GitHub handle by default. Include collaborators who want public credit.

@@ -13,7 +13,7 @@ import time
 import numpy as np
 
 MODE = "speedup"
-CASES = 4
+CASES = 12
 ROUNDS = 5
 TIME_LIMIT_S = 35.0
 TIMING_GROUPS = ("spot", "contract")
@@ -48,9 +48,17 @@ def _instance(rng, n, scale, branching, price_bins):
                 cap=cap, tier=tier, rate=rate, surcharge=surcharge)
 
 
+def worked_sample():
+    inp = dict(parent=[-1, 0], demand=[5, -7], buy=[9, 9], discard=[1, 1],
+               cap=[[0, 0], [6, 4]], tier=[[0, 0], [3, 2]],
+               rate=[[0, 0], [2, 3]], surcharge=[[0, 0], [4, 2]])
+    return ({k: np.asarray(v, dtype=np.int64) for k, v in inp.items()},
+            dict(flow=np.array([0, 5]), price=np.array([5, -1])))
+
+
 def generate_group(seed, group, index):
     rng = np.random.default_rng(seed)
-    n = int(rng.integers(1950, 2600))
+    n = (1000, 2500, 4000, 6000, 8000, 8000)[index % 6] + int(rng.integers(300))
     if group == "spot":
         return _instance(rng, n, int(rng.integers(105, 151)), 5, 2500)
     return _instance(rng, n, int(rng.integers(145, 190)), 4, 2)

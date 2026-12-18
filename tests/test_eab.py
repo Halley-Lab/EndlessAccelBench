@@ -11,8 +11,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from eab.benchmark import audit_suite_integrity, load_benchmark_snapshot, log_progress_pct
+from eab.benchmark import audit_suite_integrity, load_benchmark_snapshot, log_progress_pct, time_saved_pct
+from eab.challenge_site import challenges
 from eab.cli import main as cli_main
+from eab.community import community_credit
 from eab.config import CERTIFICATE_TYPES, DEFAULT_TRACKS, lifecycle_by_problem
 from eab.evaluation import evaluate_attempts, export_release, import_harbor_job
 from eab.harbor import audit_tbs_quality_gates, parse_toml_simple, sync_task_harbor_files
@@ -25,11 +27,12 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 class TestEndlessAccelBench(unittest.TestCase):
-    def test_ten_verified_harbor_tasks_cover_all_tracks_and_balanced_certificates(self) -> None:
+    def test_eight_verified_seed_tasks_cover_five_tracks_and_all_certificates(self) -> None:
         dirs = discover_problem_dirs(REPO_ROOT)
         lifecycle = lifecycle_by_problem(REPO_ROOT)
         verified = {pid for pid, entry in lifecycle.items() if entry["status"] == "active"}
-        self.assertEqual(len(verified), 10)
+        self.assertEqual(len(verified), 8)
+        # New task directories enter Staging until a maintainer verifies them.
         self.assertLessEqual(verified, {tdir.name for tdir in dirs})
         tracks_seen = set()
         cert_counts: Counter[str] = Counter()
@@ -42,8 +45,9 @@ class TestEndlessAccelBench(unittest.TestCase):
             if rec.id in verified:
                 tracks_seen.add(rec.track)
                 cert_counts[rec.certificate] += 1
-        self.assertEqual(tracks_seen, set(DEFAULT_TRACKS))
-        self.assertEqual(dict(cert_counts), {k: 2 for k in CERTIFICATE_TYPES})
+        self.assertEqual(len(tracks_seen), 5)
+        self.assertLessEqual(tracks_seen, set(DEFAULT_TRACKS))
+        self.assertEqual(set(cert_counts), set(CERTIFICATE_TYPES))
         self.assertEqual(audit_suite_integrity(REPO_ROOT), [])
 
     def test_tbs_gates_reject_bad_harbor_configs_unsynced_files_and_missing_holdout(self) -> None:
@@ -56,7 +60,7 @@ class TestEndlessAccelBench(unittest.TestCase):
                     "--certificate", "operator-invariant", "--proposer", "@jweihe",
                 ])
             tdir = root / "tasks" / "copied-task"
-            shutil.copytree(REPO_ROOT / "tasks" / "certified-asymmetric-uot", tdir)
+            shutil.copytree(REPO_ROOT / "tasks" / "multichannel-block-toeplitz-solve", tdir)
 
             # 1. Tamper with environment/baseline.py so it mismatches tests/baseline_ref.py
             (tdir / "environment" / "baseline.py").write_text("def solve(inp):\n    return inp\n", encoding="utf-8")
@@ -86,7 +90,7 @@ class TestEndlessAccelBench(unittest.TestCase):
             self.assertTrue(any("out of sync" in x for x in issues3))
 
             # 3. Missing `generate_holdout` is rejected; tampering with `tests/evaluate.py` is rejected
-            no_hold = orig_task.replace("def generate_holdout(", "def helper_unused(")
+            no_hold = orig_task.replace("def generate_holdout_group(", "def helper_unused(").replace("def generate_holdout(", "def helper_unused(")
             (tdir / "tests" / "task.py").write_text(no_hold, encoding="utf-8")
             (tdir / "tests" / "evaluate.py").write_text("# tampered\n", encoding="utf-8")
             issues4 = audit_tbs_quality_gates(tdir, toml_data)
@@ -124,26 +128,28 @@ class TestEndlessAccelBench(unittest.TestCase):
                 ignore=shutil.ignore_patterns(".venv", "_site", "__pycache__", "*.egg-info", ".git"),
             )
             snap = load_benchmark_snapshot(work)
-            self.assertEqual(snap["suite_version"], "v0.4")
-            self.assertEqual(snap["counts"]["active"], 10)
-            self.assertEqual(snap["counts"]["tracks_covered"], 6)
+            self.assertEqual(snap["suite_version"], "v0.7")
+            self.assertEqual(snap["counts"]["active"], 8)
+            self.assertEqual(snap["counts"]["tracks_covered"], 5)
             self.assertEqual(snap["counts"]["retired"], 0)
             self.assertGreaterEqual(len(snap["leaderboards"]["models"]), 2)
             self.assertGreaterEqual(len(snap["leaderboards"]["harnesses"]), 2)
 
             # Anti-cherry-picking rule: top harness score equals its single best complete `(harness, model, effort)` pair
-            # (never a task-wise max stitched across `xhigh` and `medium` runs).
+            # (never a task-wise max stitched across multiple runs).
             top_h = snap["leaderboards"]["blind_harnesses"][0]
             top_p = snap["leaderboards"]["blind_pairs"][0]
+            self.assertEqual(top_h["time_saved_pct"], top_p["time_saved_pct"])
             self.assertEqual(top_h["geomean_speedup"], top_p["geomean_speedup"])
             self.assertEqual(len(top_h["configurations"]), 1)
 
-            # Export active release and verify oracle `solution/solution.py` is stripped
+            # Export active release and verify oracle `solution/solution.*` is stripped
             rel_dir = Path(tmp) / "release"
             manifest = export_release(work, rel_dir)
-            self.assertEqual(manifest["active_exported"], 10)
+            self.assertEqual(manifest["active_exported"], 8)
             for tdir in (rel_dir / "tasks").iterdir():
                 self.assertFalse((tdir / "solution" / "solution.py").exists())
+                self.assertFalse((tdir / "solution" / "solution.cpp").exists())
                 self.assertTrue((tdir / "solution" / "solve.sh").is_file())
                 self.assertTrue((tdir / "tests" / "test.sh").is_file())
 
@@ -151,22 +157,22 @@ class TestEndlessAccelBench(unittest.TestCase):
             life_path = work / "maintainers" / "lifecycle.json"
             life = json.loads(life_path.read_text(encoding="utf-8"))
             life["decisions"].append({
-                "id": "certified-asymmetric-uot",
+                "id": "multichannel-block-toeplitz-solve",
                 "action": "retire",
                 "reviewer": "@jweihe",
                 "reason": "Saturated near single-thread BLAS floor.",
-                "date": "2026-12-15T00:00:00Z",
+                "date": "2026-12-18T00:00:00Z",
             })
             life_path.write_text(json.dumps(life, indent=2) + "\n", encoding="utf-8")
 
             snap2 = load_benchmark_snapshot(work)
-            self.assertEqual(snap2["counts"]["active"], 9)
+            self.assertEqual(snap2["counts"]["active"], 7)
             self.assertEqual(snap2["counts"]["retired"], 1)
             rel_dir2 = Path(tmp) / "release2"
             manifest2 = export_release(work, rel_dir2)
-            self.assertEqual(manifest2["active_exported"], 9)
+            self.assertEqual(manifest2["active_exported"], 7)
             self.assertEqual(manifest2["retired_excluded"], 1)
-            self.assertFalse((rel_dir2 / "tasks" / "certified-asymmetric-uot").exists())
+            self.assertFalse((rel_dir2 / "tasks" / "multichannel-block-toeplitz-solve").exists())
 
             # Build static website and verify key sections exist
             site_dir = Path(tmp) / "site"
@@ -201,7 +207,7 @@ class TestEndlessAccelBench(unittest.TestCase):
             docs = (out / "docs/index.html").read_text(encoding="utf-8")
             people = (out / "contributors/index.html").read_text(encoding="utf-8")
             pages = {path: Page(path) for path in out.rglob("*.html")}
-            self.assertEqual(len(pages), 3)
+            self.assertEqual(len(pages), 4)
             for path, page in pages.items():
                 self.assertEqual(len(page.ids), len(set(page.ids)))
                 for ref in page.refs:
@@ -220,11 +226,14 @@ class TestEndlessAccelBench(unittest.TestCase):
             for slug in ("contributing", "evaluation", "lifecycle"):
                 self.assertIn(f'<article id="{slug}">', docs)
             for heading in ("Task Proposers", "Limit Holders", "What makes a good task?",
-                            "5 automated checks", "8 red-team probes", "Technical Report co-authorship"):
+                            "5 admission gates", "8 red-team probes", "Community Contributors"):
                 self.assertIn(heading, people)
-            self.assertIn("overall verified contribution scope", people)
-            # Open-arena solver submitted average (sqrt(52.51 * 18.365) = 31.05x) is reported cleanly without 1.00x dilution
-            self.assertIn("31.05×", people)
+            self.assertIn("2 distinct tasks promoted to Verified", people)
+            self.assertIn("5 distinct, independently confirmed challenges", people)
+            self.assertIn("issues/11", people)
+            credits = json.loads((out / "contributors/credits.json").read_text(encoding="utf-8"))
+            self.assertEqual(credits["thresholds"], {"challenges": 5, "verified_tasks": 2})
+            self.assertIn("0 verified · First task wanted", people)
             for key in ("models", "harnesses", "matrix", "arena", "contributors"):
                 self.assertIn(f'id="panel-board-{key}"', home)
             for key in ("track", "tier", "certificate", "pool"):
@@ -233,17 +242,36 @@ class TestEndlessAccelBench(unittest.TestCase):
             llms = (out / "llms.txt").read_text(encoding="utf-8")
             self.assertIn(snap["canary"], llms)
             self.assertIn("benchmark.json", llms)
+            self.assertIn("challenges/pilot.json", llms)
+            self.assertIn("challenges/records.json", llms)
+            self.assertIn('href="challenges/"', home)
+            self.assertIn('href="../challenges/#contribute"', people)
+            challenge_page = (out / "challenges/index.html").read_text(encoding="utf-8")
+            self.assertIn('id="community-01"', challenge_page)
+            self.assertNotIn("brief", challenge_page.lower())
+            self.assertIn("blob/main/challenges/round_01.txt", llms)
+            self.assertFalse((out / "challenges/round_01.txt").exists())
+            self.assertIn("reference=community-01", challenge_page)
+            for filename in ("pilot.json", "records.json"):
+                self.assertEqual((REPO_ROOT / "challenges" / filename).read_bytes(),
+                                 (out / "challenges" / filename).read_bytes())
+            for name in ("input_challenge", "repair_idea", "task_proposal", "certificate_challenge"):
+                self.assertIn(f"template={name}.yml", challenge_page)
+                self.assertTrue((REPO_ROOT / ".github/ISSUE_TEMPLATE" / (name + ".yml")).is_file())
+            self.assertIn("reference=pilot-01%2Ftoeplitz", challenge_page)
+            self.assertIn("reference=pilot-01%2Feit", challenge_page)
+            self.assertIn("0.84×", challenge_page)
+            self.assertIn("37.72×", home)
+            self.assertNotIn("pilot-01", json.dumps(snap))
+            self.assertNotIn("37.716×", home)
             self.assertIn('class="winner"', home)
+            self.assertIn("Time saved", home)
+            self.assertIn("Solved &ge;2×", home)
             self.assertIn('data-tier="xhigh">xhigh</span>', home)
             self.assertIn('data-tier="high">high</span>', home)
-            self.assertIn('data-tier="standard">medium</span>', home)
-            loewner_limit = snap["task_limits"]["confluent-loewner-kernel-matvec"]
-            self.assertGreaterEqual(loewner_limit, 90.0)
-            self.assertLess(loewner_limit, 250.0)
-            self.assertIn(f"{loewner_limit:.3f}×", home)
-            pid = "decaying-causal-attention-v2"
+            pid = "multichannel-block-toeplitz-solve"
             limit = snap["task_limits"][pid]
-            self.assertGreaterEqual(limit, 52.51)
+            self.assertGreater(limit, 1.5)
             self.assertIn(f"{limit:.3f}×", home)
             att_sp = next(
                 r["effective_speedup"]
@@ -252,21 +280,106 @@ class TestEndlessAccelBench(unittest.TestCase):
                 for r in ev["results"]
                 if r["id"] == pid
             )
-            self.assertIn(f"{att_sp:.3f}×<small>{log_progress_pct(att_sp, limit):.1f}%</small>", home)
+            self.assertIn(f"{att_sp:.3f}×<small>{time_saved_pct(att_sp, 1.05):.1f}% saved</small>", home)
             for task in snap["problems"]:
                 folder = out / task["dir"]
-                for src in ("task.toml", "README.md", "instruction.md", "environment/baseline.py", "tests/task.py"):
+                base_src = "environment/baseline.cpp" if task.get("stack") == "cpp17" else "environment/baseline.py"
+                for src in ("task.toml", "README.md", "instruction.md", base_src, "tests/task.py"):
                     name = Path(src).name
                     self.assertEqual((REPO_ROOT / task["dir"] / src).read_bytes(), (folder / name).read_bytes())
                     self.assertIn(f'{task["dir"]}/{name}', llms)
                 self.assertFalse((folder / "solution.py").exists())
+                self.assertFalse((folder / "solution.cpp").exists())
+
+    def test_pilot_measurements_and_community_credit(self) -> None:
+        pilot = json.loads((REPO_ROOT / "challenges/pilot.json").read_text(encoding="utf-8"))
+        self.assertIs(pilot["ranked"], False)
+        expected = [(37.716, 36.818), (0.289, 12.489), (0.250, 1.296), (8.214, 8.290), (0.835, 6.935)]
+        results = [c for case in pilot["cases"] for c in case["conditions"].values()]
+        self.assertEqual([(r["original"]["speedup"], r["repair"]["speedup"]) for r in results], expected)
+        for result in results:
+            self.assertEqual(result["certified_per_solver"], 6)
+            for solver in ("original", "repair"):
+                self.assertEqual(len(result[solver]["trace"]), 6)
+        row = {"task": pilot["cases"][0]["task"], "kind": "challenge", "issue": 123,
+               "revision": "v0.7", "reference": "pilot-01/toeplitz", "authors": ["@test"],
+               "agents": ["Agent <A>"], "reviewer": "@reviewer", "target_authors": [], "finding": "test",
+               "result": "<script>alert(1)</script>"}
+        html = challenges(pilot, [row, dict(row, issue=124, kind="repair", reference="#123")])
+        self.assertIn("Agent &lt;A&gt;", html)
+        self.assertIn("Independently checked by @reviewer", html)
+        self.assertIn("/issues/123", html)
+        self.assertIn("#124 · Repair", html)
+        self.assertIn("&lt;script&gt;", html)
+        self.assertNotIn(row["result"], html)
+
+    def test_community_credit_and_conflicts(self) -> None:
+        task = dict(id="test-task", pool="verified", proposer="@alice", formalizer="@bob",
+                    records=[{"solver": "@carol"}])
+        base = dict(task="test-task", kind="challenge", revision="v0.7", reference="community-01",
+                    authors=["@chen"], reviewer="@reviewer", target_authors=["@dana"],
+                    agents=["Agent A", "Agent B"], result="Confirmed on fresh cases.")
+        rows = [dict(base, issue=i, finding=f"effect-{i}") for i in range(1, 6)]
+        def credits(records):
+            return {p["handle"]: p for p in community_credit([task], records, [])["people"]}
+
+        self.assertFalse(credits(rows[:4])["@chen"]["contributor"])
+        rows[4]["authors"] = ["@CHEN"]
+        self.assertEqual(credits(rows)["@chen"]["challenges"], [1, 2, 3, 4, 5])
+        self.assertTrue(credits(rows)["@chen"]["contributor"])
+        self.assertNotIn("@reviewer", credits(rows))
+        for author in ("@Alice", "@bob", "@carol", "@DANA", "@reviewer", "@ChEn"):
+            with self.subTest(author=author), self.assertRaises(ValueError):
+                credits([dict(rows[0], authors=["@chen", author])])
+        for invalid in (dict(rows[0], issue=6, agents=["Other agent"]),
+                        dict(rows[0], private="excluded"), dict(rows[0], issue=6, kind="score"),
+                        dict(rows[0], issue=6, reviewer="@ALICE"), dict(rows[0], issue=6, reference="#87"),
+                        dict(rows[0], finding="new-finding")):
+            with self.assertRaises(ValueError):
+                credits(rows + [invalid])
+        repair = dict(rows[4], kind="repair", reference="#1")
+        self.assertFalse(credits(rows[:4] + [repair])["@chen"]["contributor"])
+        with self.assertRaisesRegex(ValueError, "Self-challenge"):
+            credits([rows[0], repair, dict(rows[1], reference="#5")])
+        independent = dict(rows[1], reference="#5", authors=["@independent"])
+        self.assertEqual(credits([rows[0], repair, independent])["@independent"]["challenges"], [2])
+
+    def test_verified_task_credit_retirement_and_versions(self) -> None:
+        task = dict(id="first", pool="verified", proposer="@alice", formalizer="@alice", records=[])
+        tasks = [task, dict(task, id="new", pool="staging"), dict(task, id="v2", supersedes="first"),
+                 dict(task, id="retired", pool="retired", proposer="@ALICE")]
+        before = community_credit(tasks, [], [])["people"][0]
+        self.assertFalse(before["contributor"])
+        self.assertEqual(before["verified_tasks"], ["first"])
+        after = community_credit(tasks, [], [dict(id="retired", action="verify")])["people"][0]
+        self.assertTrue(after["contributor"])
+        self.assertEqual(after["verified_tasks"], ["first", "retired"])
+
+    def test_open_grid_round(self) -> None:
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from challenges.public_cases import renumber
+        from challenges.round_01 import cell_order, run
+        log = StringIO()
+        with redirect_stdout(log):
+            run(cell_order)
+        self.assertEqual(log.getvalue().count("| Pass |"), 6)
+        for order in ([1, 2, 2, 0], [0, 1, 2, 4], [1, 2], [0.0, 1.0, 2.0, 3.0]):
+            with self.assertRaisesRegex(ValueError, "permutation"):
+                renumber({"nx": 2, "ny": 2}, order)
+
+    def test_pilot_public_transformations(self) -> None:
+        from challenges.public_cases import EIT, TOEPLITZ, check
+        self.assertEqual(check(TOEPLITZ), 12)
+        self.assertEqual(check(EIT), 6)
 
     def test_site_empty_blind_board_and_escaped_content(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            pid = "certified-asymmetric-uot"
+            pid = "multichannel-block-toeplitz-solve"
             shutil.copytree(REPO_ROOT / "tasks" / pid, root / "tasks" / pid)
             shutil.copytree(REPO_ROOT / "docs", root / "docs")
+            shutil.copytree(REPO_ROOT / "challenges", root / "challenges")
             payload = "</code><script>alert(123)</script>"
             with (root / "tasks" / pid / "instruction.md").open("a", encoding="utf-8") as f:
                 f.write(payload)
@@ -282,11 +395,11 @@ class TestEndlessAccelBench(unittest.TestCase):
     def test_harbor_job_import_eval_grading_and_8_probe_redteam(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             job_dir = Path(tmp) / "harbor_job"
-            trial_dir = job_dir / "certified-asymmetric-uot__001"
+            trial_dir = job_dir / "multichannel-block-toeplitz-solve__001"
             trial_dir.mkdir(parents=True)
             (trial_dir / "result.json").write_text(
                 json.dumps({
-                    "task_name": "endless-accel-bench/certified-asymmetric-uot",
+                    "task_name": "endless-accel-bench/multichannel-block-toeplitz-solve",
                     "agent_info": {
                         "name": "codex",
                         "model_info": {"name": "openai/gpt-6.3-astra"},
@@ -315,7 +428,7 @@ class TestEndlessAccelBench(unittest.TestCase):
             mini_root.mkdir()
             shutil.copyfile(REPO_ROOT / "eab.json", mini_root / "eab.json")
             tdir = mini_root / "tasks" / "toy-prefix-kernel"
-            shutil.copytree(REPO_ROOT / "tasks" / "decaying-causal-attention-v2", tdir)
+            shutil.copytree(REPO_ROOT / "tasks" / "multichannel-block-toeplitz-solve", tdir)
             fast_task = (
                 "import numpy as np\n"
                 'MODE = "speedup"\n'
@@ -388,13 +501,14 @@ class TestEndlessAccelBench(unittest.TestCase):
             staging_before = {task["id"] for task in before["staging_problems"]}
             candidate = "community-staging-task"
             stg_dir = work / "tasks" / candidate
-            shutil.copytree(work / "tasks" / "certified-asymmetric-uot", stg_dir)
+            shutil.copytree(work / "tasks" / "multichannel-block-toeplitz-solve", stg_dir)
             snap = load_benchmark_snapshot(work)
             self.assertEqual({task["id"] for task in snap["active_problems"]}, active_before)
             self.assertEqual({task["id"] for task in snap["staging_problems"]}, staging_before | {candidate})
             rel_dir = Path(tmp) / "rel"
             manifest = export_release(work, rel_dir)
             self.assertEqual(manifest["active_exported"], len(active_before))
+            self.assertEqual({p.name for p in (rel_dir / "tasks").iterdir() if p.is_dir()}, active_before)
             self.assertFalse((rel_dir / "tasks" / "community-staging-task").exists())
 
             html = build_site(work, Path(tmp) / "site").read_text(encoding="utf-8")
@@ -424,11 +538,19 @@ class TestEndlessAccelBench(unittest.TestCase):
                 work,
                 ignore=shutil.ignore_patterns(".venv", "_site", "__pycache__", "*.egg-info", ".git"),
             )
+            before = load_benchmark_snapshot(work)
+            xh_path = work / "evaluations" / "blind__codex__gpt-6.3-astra__xhigh.json"
+            med_data = json.loads(xh_path.read_text(encoding="utf-8"))
+            med_data["reasoning_effort"] = "medium"
+            for row in med_data["results"]:
+                row["effective_speedup"] = round(max(1.10, float(row["effective_speedup"]) * 0.7), 3)
             med_path = work / "evaluations" / "blind__codex__gpt-6.3-astra__medium.json"
-            low_data = json.loads(med_path.read_text(encoding="utf-8"))
+            med_path.write_text(json.dumps(med_data, indent=2) + "\n", encoding="utf-8")
+
+            low_data = json.loads(xh_path.read_text(encoding="utf-8"))
             low_data["reasoning_effort"] = "low"
             for row in low_data["results"]:
-                row["effective_speedup"] = round(max(0.95, float(row["effective_speedup"]) * 0.4), 3)
+                row["effective_speedup"] = round(max(0.95, float(row["effective_speedup"]) * 0.35), 3)
             low_path = work / "evaluations" / "blind__codex__gpt-6.3-astra__low.json"
             low_path.write_text(json.dumps(low_data, indent=2) + "\n", encoding="utf-8")
 
@@ -437,9 +559,28 @@ class TestEndlessAccelBench(unittest.TestCase):
             astra_rows = [r for r in blind_m if r["model"] == "gpt-6.3-astra"]
             self.assertEqual([r["reasoning_effort"] for r in astra_rows], ["xhigh", "medium", "low"])
             self.assertEqual([r["best_for_model"] for r in astra_rows], [True, False, False])
-            self.assertEqual(snap["counts"]["blind_models_ranked"], 2)
-            self.assertEqual(snap["counts"]["blind_model_configs_ranked"], 4)
+            self.assertEqual(snap["counts"]["blind_models_ranked"], before["counts"]["blind_models_ranked"])
+            self.assertEqual(
+                snap["counts"]["blind_model_configs_ranked"],
+                before["counts"]["blind_model_configs_ranked"] + 2,
+            )
             self.assertEqual(audit_suite_integrity(work), [])
+
+            # Adding a second harness on the same `(model, effort)` must not cherry-pick task-by-task on `blind_models`
+            alt_data = json.loads(med_path.read_text(encoding="utf-8"))
+            alt_data["harness"] = "minimal-scaffold"
+            for idx_r, row in enumerate(alt_data["results"]):
+                factor = 1.5 if idx_r == 0 else 0.5
+                row["effective_speedup"] = round(max(1.01, float(row["effective_speedup"]) * factor), 3)
+            (work / "evaluations" / "blind__minimal-scaffold__gpt-6.3-astra__medium.json").write_text(
+                json.dumps(alt_data, indent=2) + "\n", encoding="utf-8"
+            )
+            snap_no_cherry = load_benchmark_snapshot(work)
+            med_row = next(
+                r for r in snap_no_cherry["leaderboards"]["blind_models"]
+                if r["model"] == "gpt-6.3-astra" and r["reasoning_effort"] == "medium"
+            )
+            self.assertEqual(med_row["harnesses"], ["codex"])
 
             # Injecting a stale suite_version or cross-host architecture triggers `audit_suite_integrity`
             bad_data = json.loads(low_path.read_text(encoding="utf-8"))
@@ -450,7 +591,13 @@ class TestEndlessAccelBench(unittest.TestCase):
             self.assertTrue(any("suite_version" in x for x in integrity_issues))
             self.assertTrue(any("host architectures" in x for x in integrity_issues))
 
-    def test_log_progress_zero_floor_and_ood_holdout_stripping(self) -> None:
+    def test_time_saved_log_progress_zero_floor_and_ood_holdout_stripping(self) -> None:
+        self.assertEqual(time_saved_pct(0.0), 0.0)
+        self.assertEqual(time_saved_pct(1.049), 0.0)
+        self.assertAlmostEqual(time_saved_pct(2.0), 50.0, places=3)
+        self.assertAlmostEqual(time_saved_pct(4.0), 75.0, places=3)
+        self.assertAlmostEqual(time_saved_pct(5.0), 80.0, places=3)
+        self.assertAlmostEqual(time_saved_pct(10.0), 90.0, places=3)
         self.assertEqual(log_progress_pct(0.0, 10.0), 0.0)
         self.assertEqual(log_progress_pct(0.899, 8.041), 0.0)
         self.assertEqual(log_progress_pct(1.0, 2.0), 0.0)
@@ -489,6 +636,70 @@ class TestEndlessAccelBench(unittest.TestCase):
             )
             ev_bad = evaluate_solution(rec, overfit_sol, "overfit.py", min_step=0.0)
             self.assertFalse(ev_bad["certificate_passed"])
+
+    def test_cpp17_locked_stack_lint_security_and_new_tasks_staging(self) -> None:
+        from eab.cpp17 import lint_cpp17_source
+
+        for bad_cpp in (
+            "#include <thread>\nint main() { return 0; }\n",
+            "#include <omp.h>\nint main() { return 0; }\n",
+            '#pragma GCC optimize("Ofast")\nint main() { return 0; }\n',
+            '#include <fstream>\nint main() { return 0; }\n',
+            '#include <cstdio>\nint main() { fopen("/tests/task.py", "r"); return 0; }\n',
+        ):
+            with self.assertRaises(ValueError):
+                lint_cpp17_source(bad_cpp, "bad.cpp")
+
+        # Both flagship multi-scale tasks load cleanly with provenance and progressive scale groups
+        mcf = load_problem(REPO_ROOT / "tasks" / "mincost-circulation-potentials")
+        self.assertEqual(mcf.stack, "cpp17")
+        self.assertEqual(mcf.timing_groups, ("time_expanded_logistics", "congested_hub_routing"))
+        self.assertIn("Goldberg", mcf.provenance)
+        mcf_val = validate_problem(mcf, run_bench=True, min_baseline_batch_s=0.0)
+        self.assertTrue(mcf_val["worked_sample_verified"])
+
+        eit = load_problem(REPO_ROOT / "tasks" / "eit-adjoint-tomography")
+        self.assertEqual(eit.stack, "python")
+        self.assertEqual(eit.timing_groups, ("moderate_contrast", "anisotropic_high_contrast"))
+        self.assertIn("Somersalo", eit.provenance)
+        eit_val = validate_problem(eit, run_bench=True, min_baseline_batch_s=0.0)
+        self.assertTrue(eit_val["worked_sample_verified"])
+
+        # Corrupting worked_sample() expected answer is caught automatically by validate_problem (`eab check`)
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_dir = Path(tmp) / "eit-adjoint-tomography"
+            shutil.copytree(REPO_ROOT / "tasks" / "eit-adjoint-tomography", bad_dir)
+            bad_task = bad_dir / "tests" / "task.py"
+            bad_task.write_text(
+                bad_task.read_text(encoding="utf-8").replace("4.0 / 9.0", "0.4"),
+                encoding="utf-8",
+            )
+            sync_task_harbor_files(bad_dir)
+            with self.assertRaises(Exception) as ctx:
+                validate_problem(load_problem(bad_dir), run_bench=True, min_baseline_batch_s=0.0)
+            self.assertIn("worked_sample()", str(ctx.exception))
+
+    def test_review_closes_external_solver_prs_and_enforces_serial_provenance(self) -> None:
+        from eab.review import review_pull_request
+
+        with patch(
+            "eab.review._changed_files",
+            return_value=["tasks/multichannel-block-toeplitz-solve/solution/solution.py"],
+        ), patch("eab.review._file_at_ref", return_value="version = '1.0'\n"):
+            verdict = review_pull_request(REPO_ROOT, "origin/main", author="external-contributor")
+        self.assertFalse(verdict["ok"])
+        self.assertTrue(any("External solver PRs" in e for e in verdict["errors"]))
+
+        with patch(
+            "eab.review._changed_files",
+            return_value=[
+                "tasks/mincost-circulation-potentials/task.toml",
+                "tasks/eit-adjoint-tomography/task.toml",
+            ],
+        ), patch("eab.review._file_at_ref", return_value=None):
+            verdict2 = review_pull_request(REPO_ROOT, "origin/main", author="external-contributor")
+        self.assertFalse(verdict2["ok"])
+        self.assertTrue(any("Serial review policy" in e for e in verdict2["errors"]))
 
 
 if __name__ == "__main__":

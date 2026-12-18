@@ -1,72 +1,112 @@
+"""Clean 1.00x baseline for Multi-Channel Irregular Heteroscedastic L1 Trend Filtering.
+
+Implements Kim, Koh, Boyd & Gorinevsky (2009) SIAM Review's O(T) Pentadiagonal Dual Primal-Dual
+Interior-Point Newton method using `scipy.linalg.solveh_banded` (`lower=True`, bandwidth 2) per channel.
+"""
+
 import numpy as np
+from scipy.linalg import solveh_banded
 
 
-def solve(inp):
-    t = inp["t"]
-    Y = inp["Y"]
-    W = inp["W"]
-    lam = float(inp["lam"])
-    n, c_ch = Y.shape
-    dt = np.diff(t)
-    d0 = (1.0 / dt[:-1])[:, None]
-    d2 = (1.0 / dt[1:])[:, None]
-    d1 = -(d0 + d2)
-    inv_W = 1.0 / W
+def _solve_channel_ipm(d0, d1, d2, y_c, w_c, iw_c, lam, tol_gap):
+    n = y_c.size
+    m = n - 2
+    if m <= 0:
+        return y_c.copy(), np.zeros(0, dtype=np.float64)
 
-    # Jacobi diagonal preconditioning on each channel's dual normal operator M_c = D diag(W_{:,c}^{-1}) D^T
-    m0 = d0 * d0 * inv_W[:-2] + d1 * d1 * inv_W[1:-1] + d2 * d2 * inv_W[2:]
-    m1 = d1[:-1] * d0[1:] * inv_W[1:-2] + d2[:-1] * d1[1:] * inv_W[2:-1]
-    m2 = d2[:-2] * d0[2:] * inv_W[2:-2]
-    s_diag = np.sqrt(m0)
-    inv_s = 1.0 / s_diag
-    gersh = np.ones_like(m0)
-    p1 = np.abs(m1) * inv_s[:-1] * inv_s[1:]
-    p2 = np.abs(m2) * inv_s[:-2] * inv_s[2:]
-    gersh[:-1] += p1
-    gersh[1:] += p1
-    gersh[:-2] += p2
-    gersh[2:] += p2
-    step = (1.0 / (np.max(gersh, axis=0) * 1.01))[None, :]
-    box = lam * s_diag
+    m0 = d0 * d0 * iw_c[:-2] + d1 * d1 * iw_c[1:-1] + d2 * d2 * iw_c[2:]
+    m1 = d1[:-1] * d0[1:] * iw_c[1:-2] + d2[:-1] * d1[1:] * iw_c[2:-1] if m >= 2 else np.zeros(0)
+    m2 = d2[:-2] * d0[2:] * iw_c[2:-2] if m >= 3 else np.zeros(0)
+    dy = d0 * y_c[:-2] + d1 * y_c[1:-1] + d2 * y_c[2:]
 
-    z = np.zeros((n - 2, c_ch), dtype=np.float64)
-    v = np.zeros((n - 2, c_ch), dtype=np.float64)
-    dtu = np.zeros((n, c_ch), dtype=np.float64)
-    tk = np.ones(c_ch, dtype=np.float64)
-    scales = 0.5 * np.sum(W * Y * Y, axis=0) + 1.0
-    tols = 5e-10 * scales
+    u = np.zeros(m, dtype=np.float64)
+    mu_p = np.ones(m, dtype=np.float64)
+    mu_m = np.ones(m, dtype=np.float64)
+    ab = np.zeros((3, m), dtype=np.float64)
+    dtu = np.zeros(n, dtype=np.float64)
 
-    for it in range(16000):
-        uv = v * inv_s
+    for _ in range(40):
+        s_p = lam - u
+        s_m = lam + u
+
         dtu.fill(0.0)
-        dtu[:-2] += d0 * uv
-        dtu[1:-1] += d1 * uv
-        dtu[2:] += d2 * uv
-        xv = Y - dtu * inv_W
-        g = (d0 * xv[:-2] + d1 * xv[1:-1] + d2 * xv[2:]) * inv_s
-        z_next = np.clip(v + step * g, -box, box)
-        dz = z_next - z
-        dots = np.sum((v - z_next) * dz, axis=0)
-        tn = 0.5 * (1.0 + np.sqrt(1.0 + 4.0 * tk * tk))
-        beta = np.where(dots > 0.0, 0.0, (tk - 1.0) / tn)
-        tk = np.where(dots > 0.0, 1.0, tn)
-        v = z_next + beta[None, :] * dz
-        z = z_next
-        if it % 50 == 49:
-            u = z * inv_s
-            dtu.fill(0.0)
-            dtu[:-2] += d0 * u
-            dtu[1:-1] += d1 * u
-            dtu[2:] += d2 * u
-            X = Y - dtu * inv_W
-            dx = d0 * X[:-2] + d1 * X[1:-1] + d2 * X[2:]
-            gaps = lam * np.sum(np.abs(dx), axis=0) - np.sum(dx * u, axis=0)
-            if bool(np.all(gaps <= tols)):
-                return {"X": X, "U": u}
+        dtu[:-2] += d0 * u
+        dtu[1:-1] += d1 * u
+        dtu[2:] += d2 * u
+        x_c = y_c - dtu * iw_c
+        dx = d0 * x_c[:-2] + d1 * x_c[1:-1] + d2 * x_c[2:]
 
-    u = z * inv_s
+        gap = float(lam * np.sum(np.abs(dx)) - np.dot(dx, u))
+        if gap <= tol_gap:
+            return x_c, u
+
+        eta = (float(np.dot(s_p, mu_p)) + float(np.dot(s_m, mu_m))) / (2.0 * m)
+        tau = 0.1 * eta
+
+        # Dual stationarity residual: M u - D y + mu_p - mu_m = -dx + mu_p - mu_m = 0
+        q = mu_p / s_p + mu_m / s_m
+        rhs = dx - (tau / s_p - tau / s_m)
+
+        ab[0] = m0 + q
+        if m >= 2:
+            ab[1, :-1] = m1
+            ab[1, -1] = 0.0
+        if m >= 3:
+            ab[2, :-2] = m2
+            ab[2, -2:] = 0.0
+
+        du = solveh_banded(ab, rhs, lower=True, overwrite_ab=True, overwrite_b=True, check_finite=False)
+        dmu_p = (tau - s_p * mu_p + mu_p * du) / s_p
+        dmu_m = (tau - s_m * mu_m - mu_m * du) / s_m
+
+        alpha_p = 1.0
+        mp = du > 0.0
+        if bool(np.any(mp)):
+            alpha_p = min(alpha_p, float(np.min(s_p[mp] / du[mp])))
+        mm = du < 0.0
+        if bool(np.any(mm)):
+            alpha_p = min(alpha_p, float(np.min(s_m[mm] / (-du[mm]))))
+
+        alpha_d = 1.0
+        dmp = dmu_p < 0.0
+        if bool(np.any(dmp)):
+            alpha_d = min(alpha_d, float(np.min(mu_p[dmp] / (-dmu_p[dmp]))))
+        dmm = dmu_m < 0.0
+        if bool(np.any(dmm)):
+            alpha_d = min(alpha_d, float(np.min(mu_m[dmm] / (-dmu_m[dmm]))))
+
+        ap = 0.99 * alpha_p
+        ad = 0.99 * alpha_d
+        u = np.clip(u + ap * du, -lam * (1.0 - 1e-15), lam * (1.0 - 1e-15))
+        mu_p = np.maximum(1e-18, mu_p + ad * dmu_p)
+        mu_m = np.maximum(1e-18, mu_m + ad * dmu_m)
+
     dtu.fill(0.0)
     dtu[:-2] += d0 * u
     dtu[1:-1] += d1 * u
     dtu[2:] += d2 * u
-    return {"X": Y - dtu * inv_W, "U": u}
+    return y_c - dtu * iw_c, u
+
+
+def solve(inp):
+    t = np.asarray(inp["t"], dtype=np.float64)
+    Y = np.asarray(inp["Y"], dtype=np.float64)
+    W = np.asarray(inp["W"], dtype=np.float64)
+    lam = float(inp["lam"])
+    n, c_ch = Y.shape
+    dt = np.diff(t)
+    d0 = 1.0 / dt[:-1]
+    d2 = 1.0 / dt[1:]
+    d1 = -(d0 + d2)
+    inv_W = 1.0 / W
+
+    X = np.empty((n, c_ch), dtype=np.float64)
+    U = np.empty((max(n - 2, 0), c_ch), dtype=np.float64)
+    scales = 0.5 * np.sum(W * Y * Y, axis=0) + 1.0
+
+    for c in range(c_ch):
+        xc, uc = _solve_channel_ipm(d0, d1, d2, Y[:, c], W[:, c], inv_W[:, c], lam, 4e-10 * float(scales[c]))
+        X[:, c] = xc
+        U[:, c] = uc
+
+    return {"X": X, "U": U}

@@ -10,7 +10,15 @@ EndlessAccelBench evaluates **Models** and **Agent Harnesses** on certified sing
 4. Fill in `task.toml` (including truthful `harness`, `model`, `reasoning_effort`, or `agent = "human"`), `instruction.md` (with canary headers and zero holdout leakage), and `README.md` (all three TBS sections: `## Problem Background`, `## Mathematical Certificate`, `## Baseline & Algorithmic Headroom`).
 5. Synchronize derived lock files and verify locally with `eab sync <task-id>`, `eab check <task-id> --require-science`, and `eab redteam <task-id> --require-science` (must pass all **8/8** adversarial certificate probes).
 
-## 2. Submitting a Faster Solution (`tasks/<task-id>/solution/solution.py`)
+## 2. Challenging a speedup or proposing a repair
+
+Start with the [current round](challenges/README.md) or another contributor’s task. Do not challenge a task, solver or repair that you or your collaborators helped create, even through a different agent. Attribute the contributors and each agent used. Five distinct independently confirmed challenges or two distinct Verified tasks earn [Contributor recognition](CONTRIBUTING.md#contributor-recognition).
+
+Use the [input challenge and repair process](CONTRIBUTING.md#input-challenges). Share a public input recipe or a conceptual repair in a GitHub issue. Run `python challenges/public_cases.py` to check the pilot transformations. Keep fast implementations and hidden inputs private. Maintainers curate confirmed issue credits in `challenges/records.json` independently of blind rankings.
+
+## 3. Testing a Faster Solution Locally (private evaluation only)
+
+External solver PRs are closed. Keep the following local changes out of public commits.
 
 1. Do not modify `task.toml`, `instruction.md`, `environment/baseline.py`, or `tests/*` of an existing task.
 2. Write a self-contained module at `tasks/<task-id>/solution/solution.py` defining:

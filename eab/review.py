@@ -20,8 +20,16 @@ from eab.problem import (
 )
 from eab.redteam import redteam_problem
 
-ALLOWED_TASK_RELPATHS = frozenset((*REQUIRED_HARBOR_PATHS, ORACLE_SOLUTION_REL))
-SPEC_RELPATHS = frozenset(REQUIRED_HARBOR_PATHS) - {"solution/solve.sh"}
+ALLOWED_TASK_RELPATHS = frozenset(
+    (
+        *REQUIRED_HARBOR_PATHS,
+        "environment/baseline.cpp",
+        "tests/baseline_ref.cpp",
+        ORACLE_SOLUTION_REL,
+        "solution/solution.cpp",
+    )
+)
+SPEC_RELPATHS = frozenset(ALLOWED_TASK_RELPATHS) - {"solution/solve.sh", ORACLE_SOLUTION_REL, "solution/solution.cpp"}
 
 
 def _changed_files(repo_root: Path, base_ref: str) -> List[str]:
@@ -79,6 +87,12 @@ def review_pull_request(
         if len(parts) >= 2 and parts[0] == "tasks":
             pid = parts[1]
             sub_rel = "/".join(parts[2:])
+            if sub_rel in (ORACLE_SOLUTION_REL, "solution/solution.cpp") and not maintainer_pr:
+                errors.append(
+                    f"External solver PRs (`{rel}`) are closed: EndlessAccelBench runs all model and agent-harness "
+                    "evaluations centrally in controlled blind sweeps so reference solutions never leak into GitHub."
+                )
+                continue
             if sub_rel not in ALLOWED_TASK_RELPATHS:
                 errors.append(
                     f"Disallowed file `{rel}` inside Harbor task `{pid}`; allowed paths: "
@@ -86,6 +100,12 @@ def review_pull_request(
                 )
             else:
                 touched_pids.add(pid)
+
+    if len(touched_pids) > 1 and not maintainer_pr:
+        errors.append(
+            f"Serial review policy: submit at most 1 new Harbor task per contributor pull request "
+            f"(found {len(touched_pids)}: {', '.join(sorted(touched_pids))})."
+        )
 
     fingerprints: Dict[str, str] = {}
     for tdir in discover_problem_dirs(repo_root):
@@ -113,7 +133,7 @@ def review_pull_request(
         spec_touched = any(f"tasks/{pid}/{rel}" in changed for rel in SPEC_RELPATHS)
         sol_touched = f"tasks/{pid}/{ORACLE_SOLUTION_REL}" in changed
 
-        if existed_before and spec_touched and not maintainer_pr:
+        if existed_before and not maintainer_pr:
             errors.append(
                 f"`{pid}` already exists on `{base_ref}`; contributor PRs cannot alter locked specification, "
                 "verifier, or baseline files of an existing Harbor task."
@@ -127,6 +147,17 @@ def review_pull_request(
             continue
 
         if not existed_before:
+            if not maintainer_pr:
+                if len(rec.provenance) < 15 or "todo" in rec.provenance.lower():
+                    errors.append(
+                        f"`{pid}/{TASK_TOML_FILE}`: `metadata.provenance` must cite a real published paper "
+                        "(DOI/arXiv + equation) or a concrete open-source library bottleneck."
+                    )
+                if "def worked_sample(" not in rec.task_text:
+                    errors.append(
+                        f"`{pid}/tests/task.py`: new tasks must define `def worked_sample():` returning "
+                        "`(sample_inp, sample_expected_out)` matching the worked sample in `instruction.md` so `eab check` verifies it."
+                    )
             if author_clean and rec.proposer.lstrip("@").lower() != author_clean.lower() and not maintainer_pr:
                 errors.append(
                     f"`{pid}/{TASK_TOML_FILE}`: proposer `{rec.proposer}` must match PR author `@{author_clean}`."
@@ -138,7 +169,8 @@ def review_pull_request(
                 if not rt["ok"]:
                     errors.append(f"`{pid}` failed adversarial certificate red-team: {'; '.join(rt['failures'])}")
                     continue
-                checked_problems.append(f"{pid} ({val['baseline_ms']:.1f} ms baseline, 6/6 red-team probes passed)")
+                n_rt = len(rt.get("probes_passed") or ())
+                checked_problems.append(f"{pid} [{rec.stack}] ({val['baseline_ms']:.1f} ms baseline, {n_rt}/{n_rt} red-team probes passed)")
             except Exception as exc:  # noqa: BLE001
                 errors.append(f"`{pid}` failed TBS/Harbor validation: {exc}")
                 continue

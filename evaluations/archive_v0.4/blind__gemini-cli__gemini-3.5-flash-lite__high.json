@@ -1,0 +1,253 @@
+{
+  "benchmark": "EndlessAccelBench: Agents' Endless Acceleration on Certified Algorithmic Problems",
+  "suite_version": "v0.4",
+  "eab_version": "0.1.0",
+  "source": "eab-eval",
+  "evaluated_at": "2026-12-16T04:41:56Z",
+  "environment": {
+    "system": "darwin",
+    "arch": "arm64",
+    "python": "3.12.14",
+    "single_thread": true,
+    "numpy": "2.5.5",
+    "scipy": "1.18.1"
+  },
+  "model": "gemini-3.5-flash-lite",
+  "harness": "gemini-cli",
+  "reasoning_effort": "high",
+  "summary": {
+    "active_problems": 10,
+    "certificate_passed": 10,
+    "valid_rate": 1.0,
+    "geomean_speedup": 1.116,
+    "valid_geomean_speedup": 1.115,
+    "peak_speedup": 1.689,
+    "log_progress_pct": 2.6,
+    "limit_proximity_pct": 2.6,
+    "new_limits_set": 0
+  },
+  "results": [
+    {
+      "id": "biharmonic-saddle-sensitivity",
+      "track": "linear-algebra-pde",
+      "verdict": "valid",
+      "certificate_passed": true,
+      "effective_speedup": 1.319,
+      "pooled_speedup": 1.319,
+      "iqr_speedup": 0.008,
+      "round_speedups": [
+        1.314,
+        1.319,
+        1.343,
+        1.318,
+        1.326
+      ],
+      "baseline_ms": 506.78,
+      "solution_ms": 384.24,
+      "best_known_speedup": 89.739,
+      "pct_of_best_known": 6.2,
+      "new_best_known": false,
+      "detail": "speedup median 1.32x (506.8 ms -> 384.2 ms)"
+    },
+    {
+      "id": "capacitated-hub-assignment-potentials",
+      "track": "graph-combinatorial",
+      "verdict": "valid",
+      "certificate_passed": true,
+      "effective_speedup": 1.005,
+      "pooled_speedup": 1.005,
+      "iqr_speedup": 0.013,
+      "round_speedups": [
+        1.005,
+        1.038,
+        1.011,
+        0.995,
+        0.998
+      ],
+      "baseline_ms": 768.36,
+      "solution_ms": 764.21,
+      "best_known_speedup": 47.333,
+      "pct_of_best_known": 0.1,
+      "new_best_known": false,
+      "detail": "speedup median 1.01x (768.4 ms -> 764.2 ms)"
+    },
+    {
+      "id": "certified-asymmetric-uot",
+      "track": "convex-optimal-transport",
+      "verdict": "valid",
+      "certificate_passed": true,
+      "effective_speedup": 1.025,
+      "pooled_speedup": 1.025,
+      "iqr_speedup": 0.015,
+      "round_speedups": [
+        1.041,
+        1.013,
+        1.009,
+        1.029,
+        1.028,
+        1.019,
+        1.025
+      ],
+      "baseline_ms": 505.1,
+      "solution_ms": 492.94,
+      "best_known_speedup": 26.351,
+      "pct_of_best_known": 0.8,
+      "new_best_known": false,
+      "detail": "speedup median 1.02x (505.1 ms -> 492.9 ms)"
+    },
+    {
+      "id": "confluent-loewner-kernel-matvec",
+      "track": "sequence-matrix-kernels",
+      "verdict": "valid",
+      "certificate_passed": true,
+      "effective_speedup": 0.989,
+      "pooled_speedup": 0.989,
+      "iqr_speedup": 0.021,
+      "round_speedups": [
+        1.008,
+        1.008,
+        0.986,
+        0.989,
+        0.987
+      ],
+      "baseline_ms": 944.01,
+      "solution_ms": 957.9,
+      "best_known_speedup": 97.204,
+      "pct_of_best_known": 0.0,
+      "new_best_known": false,
+      "detail": "speedup median 0.99x (944.0 ms -> 957.9 ms)"
+    },
+    {
+      "id": "decaying-causal-attention-v2",
+      "track": "sequence-matrix-kernels",
+      "verdict": "valid",
+      "certificate_passed": true,
+      "effective_speedup": 1.229,
+      "pooled_speedup": 1.229,
+      "iqr_speedup": 0.006,
+      "round_speedups": [
+        1.268,
+        1.234,
+        1.225,
+        1.229,
+        1.227
+      ],
+      "baseline_ms": 612.19,
+      "solution_ms": 496.36,
+      "best_known_speedup": 52.51,
+      "pct_of_best_known": 5.2,
+      "new_best_known": false,
+      "detail": "speedup median 1.23x (612.2 ms -> 496.4 ms)"
+    },
+    {
+      "id": "factor-portfolio-kkt-sensitivity",
+      "track": "convex-optimal-transport",
+      "verdict": "valid",
+      "certificate_passed": true,
+      "effective_speedup": 1.001,
+      "pooled_speedup": 1.001,
+      "iqr_speedup": 0.006,
+      "round_speedups": [
+        1.001,
+        1.004,
+        1.01,
+        0.997,
+        0.998
+      ],
+      "baseline_ms": 1311.22,
+      "solution_ms": 1313.92,
+      "best_known_speedup": 194.919,
+      "pct_of_best_known": 0.0,
+      "new_best_known": false,
+      "detail": "speedup median 1.00x (1311.2 ms -> 1313.9 ms)"
+    },
+    {
+      "id": "irregular-weighted-trend-filtering",
+      "track": "signal-statistics",
+      "verdict": "valid",
+      "certificate_passed": true,
+      "effective_speedup": 0.998,
+      "pooled_speedup": 0.998,
+      "iqr_speedup": 0.006,
+      "round_speedups": [
+        1.004,
+        1.002,
+        0.987,
+        0.996,
+        0.998
+      ],
+      "baseline_ms": 1860.22,
+      "solution_ms": 1862.02,
+      "best_known_speedup": 137.01,
+      "pct_of_best_known": 0.0,
+      "new_best_known": false,
+      "detail": "speedup median 1.00x (1860.2 ms -> 1862.0 ms)"
+    },
+    {
+      "id": "minimum-cycle-mean-potentials",
+      "track": "graph-combinatorial",
+      "verdict": "valid",
+      "certificate_passed": true,
+      "effective_speedup": 1.045,
+      "pooled_speedup": 1.045,
+      "iqr_speedup": 0.004,
+      "round_speedups": [
+        1.045,
+        1.029,
+        1.042,
+        1.046,
+        1.049
+      ],
+      "baseline_ms": 177.0,
+      "solution_ms": 170.46,
+      "best_known_speedup": 39.01,
+      "pct_of_best_known": 1.2,
+      "new_best_known": false,
+      "detail": "speedup median 1.04x (177.0 ms -> 170.5 ms)"
+    },
+    {
+      "id": "multiscale-matern-gp-loglik",
+      "track": "signal-statistics",
+      "verdict": "valid",
+      "certificate_passed": true,
+      "effective_speedup": 1.02,
+      "pooled_speedup": 1.02,
+      "iqr_speedup": 0.008,
+      "round_speedups": [
+        1.029,
+        1.004,
+        1.02,
+        1.02,
+        1.012
+      ],
+      "baseline_ms": 755.92,
+      "solution_ms": 746.54,
+      "best_known_speedup": 30.127,
+      "pct_of_best_known": 0.6,
+      "new_best_known": false,
+      "detail": "speedup median 1.02x (755.9 ms -> 746.5 ms)"
+    },
+    {
+      "id": "prime-field-recurrence-forecast",
+      "track": "algebra-geometry-coding",
+      "verdict": "valid",
+      "certificate_passed": true,
+      "effective_speedup": 1.689,
+      "pooled_speedup": 1.689,
+      "iqr_speedup": 0.051,
+      "round_speedups": [
+        1.699,
+        1.584,
+        1.689,
+        1.648,
+        1.712
+      ],
+      "baseline_ms": 3456.06,
+      "solution_ms": 2045.66,
+      "best_known_speedup": 79.714,
+      "pct_of_best_known": 12.0,
+      "new_best_known": false,
+      "detail": "speedup median 1.69x (3456.1 ms -> 2045.7 ms)"
+    }
+  ]
+}

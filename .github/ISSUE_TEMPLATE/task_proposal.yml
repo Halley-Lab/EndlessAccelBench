@@ -1,5 +1,5 @@
 name: Propose a New Algorithmic Task
-description: Share a short 3-part task abstract (bottleneck, mathematical certificate, and clean 1.00x baseline) before packaging a full Harbor PR.
+description: Outline provenance, multi-scale test design, exact mathematical verification, and your 1.00x baseline before opening a single-task Harbor PR.
 title: "[Task Proposal] "
 labels: ["task-proposal"]
 body:
@@ -17,9 +17,18 @@ body:
     validations:
       required: true
   - type: dropdown
+    id: stack
+    attributes:
+      label: Single-CPU Execution Stack
+      options:
+        - python (Vectorized NumPy / SciPy — no Cython, Numba, or compilers)
+        - cpp17 (Compiled with locked -O3 -std=c++17 -fno-fast-math — discrete graph/combinatorial tasks)
+    validations:
+      required: true
+  - type: dropdown
     id: certificate
     attributes:
-      label: Self-Verifying Mathematical Certificate Class
+      label: Mathematical Certificate Class
       options:
         - primal-dual-gap (Primal-Dual Duality Gap Certificate)
         - exact-lp-slackness (Exact Rational/Integer Primal-Dual Complementary Slackness)
@@ -29,23 +38,23 @@ body:
     validations:
       required: true
   - type: textarea
-    id: abstract
+    id: provenance
     attributes:
-      label: 1. Problem Abstract & Algorithmic Bottleneck
-      description: Describe the single-thread CPU computational problem, input/output sizes, and why it is non-trivial and distinct from existing tasks.
+      label: 1. Literature or Open-Source Library Provenance
+      description: Cite the published paper (DOI / arXiv + equation numbers) or upstream open-source library function/commit where this bottleneck arises.
     validations:
       required: true
   - type: textarea
     id: math_check
     attributes:
-      label: 2. Exact Mathematical Certificate & OOD Holdout Plan
-      description: State the exact equations/tolerances checked by verify(inp, out, ref_out) (no loose np.allclose) and how generate_holdout(seed) scales dimensions or conditioning.
+      label: 2. Mathematical Certificate & Multi-Scale Test Design
+      description: State the exact mathematical conditions checked by verify(inp, out, ref_out), the small worked sample, and the progressive public/holdout input scales (plus optional TIMING_GROUPS if distinct structural regimes exist).
     validations:
       required: true
   - type: textarea
     id: baseline
     attributes:
-      label: 3. Clean 1.00x Baseline & Expected Algorithmic Headroom
-      description: Describe the idiomatic vectorized NumPy/SciPy 1.00x baseline (~15 ms - 10 s batch) and what deeper mathematical/algorithmic idea unlocks 5x-100x+ speedup.
+      label: 3. 1.00x Baseline & Algorithmic Headroom
+      description: Note the clean single-thread 1.00x baseline, which accessible fast model you plan to screen it against locally (<= 1.15x), and what deeper mathematical or algorithmic structure unlocks 2x-15x+ acceleration (Empirical or Theoretical Oracle).
     validations:
       required: true

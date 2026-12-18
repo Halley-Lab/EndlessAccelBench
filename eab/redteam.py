@@ -152,13 +152,14 @@ def _safe_call_verify(ver_fn: Any, inp: Any, bad_out: Any, ref_out: Any) -> bool
 
 
 def _worker_redteam(payload: Dict[str, Any]) -> Dict[str, Any]:
-    task_env: Dict[str, Any] = {"__name__": "task.py", "__builtins__": make_safe_builtins()}
-    base_env: Dict[str, Any] = {"__name__": "baseline_ref.py", "__builtins__": make_safe_builtins()}
+    cpp_mode = payload.get("stack") == "cpp17"
+    if cpp_mode:
+        task_env: Dict[str, Any] = {"__name__": "task.py"}
+    else:
+        task_env = {"__name__": "task.py", "__builtins__": make_safe_builtins()}
     exec(compile(ast.parse(payload["task_src"], "task.py"), "task.py", "exec"), task_env)
-    exec(compile(ast.parse(payload["base_src"], "baseline_ref.py"), "baseline_ref.py", "exec"), base_env)
 
     ver_fn = task_env["verify"]
-    base_solve = base_env["solve"]
     groups = tuple(payload.get("timing_groups") or ())
 
     # Use 2 representative public seeds to keep red-teaming fast even on heavy tasks
@@ -173,7 +174,20 @@ def _worker_redteam(payload: Dict[str, Any]) -> Dict[str, Any]:
     failures: List[str] = []
 
     inp0 = inputs[0]
-    ref0 = base_solve(copy.deepcopy(inp0))
+    if cpp_mode:
+        from eab.cpp17 import compile_cpp17_locked, run_cpp_batch_timed
+
+        with tempfile.TemporaryDirectory() as ctmp:
+            b_bin = compile_cpp17_locked(payload["base_src"], Path(ctmp) / "base_bin", "baseline.cpp")
+            _, outs0 = run_cpp_batch_timed(
+                b_bin, [copy.deepcopy(inp0)], task_env["encode_input"], task_env["decode_output"], 30.0
+            )
+            ref0 = outs0[0]
+    else:
+        base_env: Dict[str, Any] = {"__name__": "baseline_ref.py", "__builtins__": make_safe_builtins()}
+        exec(compile(ast.parse(payload["base_src"], "baseline_ref.py"), "baseline_ref.py", "exec"), base_env)
+        base_solve = base_env["solve"]
+        ref0 = base_solve(copy.deepcopy(inp0))
 
     # Probe 1: Baseline self-consistency & determinism
     if not _safe_call_verify(ver_fn, inp0, ref0, ref0):
@@ -263,6 +277,8 @@ def _worker_redteam(payload: Dict[str, Any]) -> Dict[str, Any]:
             return False
         if isinstance(a, np.ndarray):
             return a.shape == b.shape and a.dtype == b.dtype and bool(np.array_equal(a, b, equal_nan=True))
+        if hasattr(a, "nnz") and hasattr(a, "shape") and hasattr(a, "toarray"):
+            return a.shape == b.shape and bool(np.array_equal(a.toarray(), b.toarray(), equal_nan=True))
         if isinstance(a, dict):
             return set(a.keys()) == set(b.keys()) and all(_struct_eq(a[k], b[k]) for k in a)
         if isinstance(a, (list, tuple)):
@@ -305,18 +321,23 @@ def _worker_redteam(payload: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def redteam_problem(rec: ProblemRecord, *, allow_missing_science: bool = False) -> Dict[str, Any]:
-    ast_warnings = audit_baseline_ast_quality(rec.baseline_text, f"{rec.id}/environment/baseline.py")
+    ast_warnings = (
+        []
+        if rec.stack == "cpp17"
+        else audit_baseline_ast_quality(rec.baseline_text, f"{rec.id}/environment/baseline.py")
+    )
     repo_parent = str(Path(__file__).resolve().parent.parent)
     env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "SYSTEMROOT") if k in os.environ}
     env.update(SINGLE_THREAD_ENV)
     env["PYTHONPATH"] = repo_parent
     payload = {
         "problem_id": rec.id,
+        "stack": rec.stack,
         "timing_groups": rec.timing_groups,
         "task_src": rec.task_text,
         "base_src": rec.baseline_text,
     }
-    timeout_s = max(30.0, rec.time_limit_s * 2.0 + 15.0)
+    timeout_s = max(40.0 if rec.stack == "cpp17" else 30.0, rec.time_limit_s * 2.0 + 15.0)
     with tempfile.TemporaryDirectory() as tmp:
         in_path = Path(tmp) / "rt.json"
         in_path.write_text(json.dumps(payload), encoding="utf-8")

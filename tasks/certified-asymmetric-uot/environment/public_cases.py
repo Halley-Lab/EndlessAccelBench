@@ -15,22 +15,41 @@ FORMALIZER = "@2018cx"
 HARNESS = "dot"
 MODEL = "undisclosed"
 MODE = "speedup"
-CASES = 5
+CASES = 6
 ROUNDS = 7
-TIME_LIMIT_S = 20.0
+TIME_LIMIT_S = 25.0
+TIMING_GROUPS = ("multimodal_clusters", "asymmetric_mass_mismatch")
 
 ABS_TOL = 1e-12
 REL_TOL = 1e-11
 
 
-def _make_instance(seed, n, m, eps_lo, eps_hi):
+def worked_sample():
+    """Exact 2x2 symmetric worked sample from `instruction.md` (verified automatically by `eab check`)."""
+    inp = {
+        "C": np.zeros((2, 2), dtype=np.float64),
+        "a": np.array([0.5, 0.5], dtype=np.float64),
+        "b": np.array([0.5, 0.5], dtype=np.float64),
+        "eps": 1.0,
+        "rho_a": 1.0,
+        "rho_b": 1.0,
+    }
+    alpha = -(2.0 / 3.0) * np.log(2.0)
+    expected_out = {
+        "f": np.array([alpha, alpha], dtype=np.float64),
+        "g": np.array([alpha, alpha], dtype=np.float64),
+    }
+    return inp, expected_out
+
+
+def _make_instance(seed, n, m, eps_lo, eps_hi, regime):
     rng = np.random.default_rng(seed)
     dims, clusters = 4, 8
     a_ids = np.arange(n) % clusters
     b_ids = np.arange(m) % clusters
     rng.shuffle(a_ids)
     rng.shuffle(b_ids)
-    centers = rng.normal(0.0, 0.73, (clusters, dims))
+    centers = rng.normal(0.0, 0.72, (clusters, dims))
     x = centers[a_ids] + rng.normal(0.0, 0.16, (n, dims))
     y = centers[b_ids] + rng.normal(0.0, 0.19, (m, dims))
     penalty = rng.uniform(0.01, 0.18, (n, m))
@@ -38,20 +57,39 @@ def _make_instance(seed, n, m, eps_lo, eps_hi):
     a = rng.lognormal(0.0, 0.8, n) * rng.lognormal(0.0, 0.9, clusters)[a_ids]
     b = rng.lognormal(0.0, 0.8, m) * rng.lognormal(0.0, 0.9, clusters)[b_ids]
     a /= a.sum()
-    b *= rng.uniform(0.63, 1.37) / b.sum()
-    return {"C": c, "a": a, "b": b, "eps": rng.uniform(eps_lo, eps_hi),
-            "rho_a": rng.uniform(3.75, 8.0), "rho_b": rng.uniform(7.2, 12.0)}
+    if regime == "asymmetric_mass_mismatch":
+        b *= rng.uniform(1.65, 2.35) / b.sum()
+        rho_a = float(rng.uniform(2.5, 5.0))
+        rho_b = float(rng.uniform(10.0, 16.0))
+    else:
+        b *= rng.uniform(0.65, 1.35) / b.sum()
+        rho_a = float(rng.uniform(3.8, 8.0))
+        rho_b = float(rng.uniform(7.2, 12.0))
+    return {
+        "C": c,
+        "a": a,
+        "b": b,
+        "eps": float(rng.uniform(eps_lo, eps_hi)),
+        "rho_a": rho_a,
+        "rho_b": rho_b,
+    }
 
 
-def generate(seed):
-    return _make_instance(seed, 128, 144, 0.0117, 0.02115)
+def generate_group(seed, group, case_idx):
+    scale = min(max(int(case_idx), 0), 2)
+    specs = (
+        (220, 240, 0.015, 0.022),
+        (360, 400, 0.014, 0.021),
+        (520, 560, 0.014, 0.020),
+    )
+    n, m, elo, ehi = specs[scale]
+    return _make_instance(seed + scale * 67, n, m, elo, ehi, regime=group)
 
 
 
 
 def kl_from_logs(logp, logq):
     z = logp - logq
-    # Stable near equality, with the regular p*(log p-log q)-p+q form otherwise.
     p, q = np.exp(logp), np.exp(logq)
     near = np.abs(z) < 0.1
     zn = np.clip(z, -0.1, 0.1)
@@ -72,6 +110,7 @@ def certificate(inp, out):
 
 
 def verify(inp, out, ref_out):
+    _ = ref_out
     if not isinstance(out, dict) or set(out) != {"f", "g"}:
         return False
     for name, key in (("f", "a"), ("g", "b")):

@@ -1,24 +1,3 @@
 {
-  "records": [
-    {
-      "id": "decaying-causal-attention-v2",
-      "effective_speedup": 52.51,
-      "pooled_speedup": 52.51,
-      "baseline_ms": 880.4,
-      "solution_ms": 16.77,
-      "reviewer": "@jweihe",
-      "date": "2026-12-12T06:48:00Z",
-      "note": "Verified single-thread CPU paired timing on Ubuntu CI (dyadic channel-group quadratic moments + tile-local rescaled prefix scan)."
-    },
-    {
-      "id": "certified-asymmetric-uot",
-      "effective_speedup": 18.365,
-      "pooled_speedup": 18.365,
-      "baseline_ms": 115.3,
-      "solution_ms": 6.28,
-      "reviewer": "@jweihe",
-      "date": "2026-12-12T06:48:00Z",
-      "note": "Verified single-thread CPU paired timing on Ubuntu CI (two-temperature single-precision warm start + safeguarded reduced Schur Newton)."
-    }
-  ]
+  "records": []
 }

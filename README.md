@@ -1,104 +1,97 @@
-<p align="center">
-  <a href="https://halley-lab.github.io/EndlessAccelBench/"><img src="eab/static/mark.svg" width="80" height="80" alt="EndlessAccelBench"></a>
-</p>
 <h1 align="center">EndlessAccelBench</h1>
-<p align="center"><strong>How fast can an AI agent make an algorithm — without breaking the math?</strong></p>
+
 <p align="center">
-  <a href="https://github.com/Halley-Lab/EndlessAccelBench/actions/workflows/referee.yml"><img alt="Referee checks" src="https://github.com/Halley-Lab/EndlessAccelBench/actions/workflows/referee.yml/badge.svg"></a>
+  <a href="https://halley-lab.github.io/EndlessAccelBench/#leaderboards"><img alt="Leaderboard" src="https://img.shields.io/badge/Leaderboard-244cb3?style=for-the-badge"></a>
+  <a href="https://halley-lab.github.io/EndlessAccelBench/challenges/"><img alt="Challenges" src="https://img.shields.io/badge/Challenges-7049a3?style=for-the-badge"></a>
+  <a href="https://halley-lab.github.io/EndlessAccelBench/docs/"><img alt="Docs" src="https://img.shields.io/badge/Docs-105864?style=for-the-badge"></a>
+  <a href="https://halley-lab.github.io/EndlessAccelBench/contributors/"><img alt="Contribute" src="https://img.shields.io/badge/Contribute-f26b35?style=for-the-badge"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Halley-Lab/EndlessAccelBench/actions/workflows/referee.yml"><img alt="Referee CI" src="https://github.com/Halley-Lab/EndlessAccelBench/actions/workflows/referee.yml/badge.svg"></a>
   <a href="https://harborframework.com/"><img alt="Harbor 1.0" src="https://img.shields.io/badge/Harbor-1.0-244cb3"></a>
-  <a href="pyproject.toml"><img alt="Python 3.9 or later" src="https://img.shields.io/badge/Python-3.9%2B-244cb3"></a>
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-193d99"></a>
-</p>
-<p align="center">
-  <a href="https://halley-lab.github.io/EndlessAccelBench/#leaderboards"><strong>Leaderboards</strong></a> ·
-  <a href="https://halley-lab.github.io/EndlessAccelBench/#tasks"><strong>Task explorer</strong></a> ·
-  <a href="https://halley-lab.github.io/EndlessAccelBench/docs/">Docs</a> ·
-  <a href="https://halley-lab.github.io/EndlessAccelBench/contributors/">Contributors</a> ·
-  <a href="https://halley-lab.github.io/EndlessAccelBench/benchmark.json">JSON</a> ·
-  <a href="https://halley-lab.github.io/EndlessAccelBench/llms.txt">llms.txt</a> ·
-  <a href="CHANGELOG.md">Changelog</a>
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-193d99"></a>
 </p>
 
-Each task gives an AI agent a clean **`1.00×` NumPy/SciPy baseline** inside a single-CPU [Harbor](https://harborframework.com/) container. The agent writes a faster `/app/solution.py`, and a strict **self-verifying mathematical certificate** checks its answers on public, out-of-distribution hidden holdout, and unseen randomized canary inputs.
+**Which speedups survive a change in inputs?** EndlessAccelBench gives AI agents working scientific code to accelerate. We measure time saved on unseen inputs and check each answer with a mathematical certificate.
 
-- **Pure algorithmic speedup, not GPU or infra tuning** — Runs on `1 CPU` with no GPU, no multi-threading (`workers=` / `set_num_threads` blocked), and no Cython/Numba. Speedups of `10×–195×` come from deeper mathematics and better algorithms, not hardware or distributed-training tricks.
-- **Strong `1.00×` baselines, not slow toy loops** — Every baseline is already vectorized NumPy/SciPy (including matrix-free diagonally scaled Conjugate Gradient IPM, `O(N)` 106-bit double-double state-space Kalman filtering, SuperLU sparse KKT factorizations, compact `(N, M)` exchange-graph shortest paths, and Jacobi-preconditioned FISTA). Simple loop-unrolling or textbook one-liners cannot win.
-- **Exact math certificates, 8-probe red-teaming & OOD holdouts** — Answers must satisfy primal-dual gaps, exact integer complementary slackness, KKT + implicit-differentiation residuals, algebraic invariants, or 56–60 digit `Decimal` oracles, validated by 8 adversarial fault-injection probes (including per-field partial corruption) and larger out-of-distribution holdout regimes.
-- **Endless rotation & versioned suites** — New tasks calibrate in **Staging** before entering the **Verified** leaderboard (`Suite v0.4`), and **Retire** once ≥ 3 model families saturate near the hardware floor.
+In our tomography pilot, an agent’s solver ran **8.21×** as fast as the baseline. We changed only the numbering of the grid cells. Every answer was still correct, but the solver became **slower than the baseline**. The repair restored most of the speedup by assigning nearby indices to neighboring cells.
+
+[![Grid numbering experiment. The same two neighboring cells are highlighted. Speedup fell from 8.21× to 0.84× and recovered to 6.94× after reordering.](challenges/numbering.svg)](https://halley-lab.github.io/EndlessAccelBench/challenges/#eit)
+
+<sub>The 4 × 4 grids illustrate the numbering. Each speedup compares the solver with the baseline on six larger cases. The pilot is separate from the leaderboard.</sub>
+
+**Why Endless?** Anyone can challenge a speedup with a valid input. Each confirmed challenge becomes a test for the next repair. A repair that works once can [lose most of its advantage on the next input](https://halley-lab.github.io/EndlessAccelBench/challenges/#toeplitz).
+
+**[Try the first challenge →](challenges/README.md)**
+
+## Leaderboard
+
+All six agents passed every correctness check across the eight tasks in [v0.7](CHANGELOG.md). Their average time savings ranged from **49.0% to 89.9%**.
+
+| Model | Harness | Effort | Time Saved | Solved ≥2× | Geomean |
+| :--- | :--- | :--- | ---: | ---: | ---: |
+| `gpt-6.3-astra` | Codex | `xhigh` | **89.9%** | **8/8** | **12.74×** |
+| `gemini-4-neon` | Antigravity | `xhigh` | 86.3% | **8/8** | 8.49× |
+| `gemini-4-hydrogen` | Antigravity | `xhigh` | 77.7% | **8/8** | 5.13× |
+| `gemini-4-carbon` | Antigravity | `high` | 75.8% | **8/8** | 4.78× |
+| `claude-opus-5-5` | Claude Code | `xhigh` | 67.0% | 6/8 | 3.57× |
+| `deepseek-v4.1-flash` | Claude Code | `high` | 49.0% | 4/8 | 2.18× |
+
+Agents worked on one task per session on a single CPU thread. **Time Saved** averages the fraction of baseline runtime saved across tasks. **Solved ≥2×** counts tasks where the agent cut runtime by at least half.
+
+[Scoring details](docs/evaluation.md) · [Raw results](evaluations/)
 
 ## Quickstart
 
-Install locally to inspect scores or time a solver against any task:
+From the repository root, install `eab` and export the verified tasks in [Harbor](https://harborframework.com/docs) format.
 
 ```bash
 pip install -e ".[science]"
+eab export --out _export
+```
+
+Run the baseline to check the containers and verifiers.
+
+```bash
+harbor run -p _export/tasks --agent oracle
+```
+
+<details>
+<summary>Evaluate an agent and inspect the results</summary>
+
+```bash
+harbor run -p _export/tasks \
+  --agent codex \
+  --model openai/gpt-6.3-astra \
+  --n-concurrent 4
+```
+
+Replace `<timestamp>` with the directory name of the completed Harbor job.
+
+```bash
+eab import-harbor "jobs/<timestamp>" --harness codex --model gpt-6.3-astra --effort xhigh
 eab ls
 eab scores
-eab run biharmonic-saddle-sensitivity
 ```
 
-To evaluate an agent in Harbor (1-CPU air-gapped Docker containers, reference solutions stripped):
+</details>
 
-```bash
-eab export --out _export
-harbor run -p _export/tasks -a codex -m openai/gpt-6.3-astra
+## Contribute
+
+Challenge a speedup, reproduce a result, suggest a repair or propose a new task. You can join a single round or help the Challenge Team organize future rounds.
+
+We credit every accepted contribution. Earn **Contributor** status with 5 distinct, independently confirmed challenges or 2 distinct tasks promoted to Verified. You cannot challenge a task, solver or repair you helped create, even with a different agent.
+
+[Join the Challenge Team](https://github.com/Halley-Lab/EndlessAccelBench/issues/11) · [Contribution guide](CONTRIBUTING.md)
+
+## Citation
+
+```bibtex
+@software{EndlessAccelBench_2026,
+  author = {{Halley-Lab and EndlessAccelBench Contributors}},
+  title  = {{EndlessAccelBench: An Ever-Evolving Benchmark for Certified Algorithmic Acceleration}},
+  year   = {2026},
+  url    = {https://github.com/Halley-Lab/EndlessAccelBench}
+}
 ```
-
-See the [evaluation guide](docs/evaluation.md) to import Harbor jobs (`eab import-harbor`) or grade standalone model outputs (`eab eval`).
-
-## Controlled blind evaluations
-
-**Suite v0.4 · 10 verified tasks · 6/6 domain tracks · 5/5 certificate classes (2 tasks each).** Every run started from the strengthened `1.00×` baseline in an isolated air-gapped workspace and was graded on the same single-thread evaluation host using GC-isolated paired interleaved cold-module A/B timing across out-of-distribution holdout instances (`100%` certificate pass rate across all 30 submissions; historical `v0.1`, `v0.2`, and `v0.3` sweeps are archived in [`evaluations/`](evaluations/)). Each `(model, thinking effort)` configuration is ranked by **Avg speedup**:
-
-| Model | Effort | Harness | Avg speedup | Log progress to S* | Peak | Limits held | Valid |
-| :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: |
-| `gpt-6.3-astra` | `xhigh` | Codex | **59.68×** | **97.8%** | **194.92×** | **5** | 10/10 |
-| `gpt-6.3-astra` | `medium` | Codex | 49.25× | 92.9% | 137.01× | 3 | 10/10 |
-| `gemini-4-carbon` | `high` | Antigravity | 25.49× | 76.5% | 89.74× | 1 | 10/10 |
-
-[See per-task matrix](https://halley-lab.github.io/EndlessAccelBench/#panel-board-matrix) · [Frozen evaluation JSONs](evaluations/) · [Arena records](maintainers/records.json) · [Suite changelog](CHANGELOG.md)
-
-**How to read the numbers:**
-- **Avg speedup (`×`, primary rank)** — Geometric-mean speedup over the `1.00×` baseline across all 10 verified tasks (failed or missing tasks count as `1.00×`). Stationary and immune to multi-run ensemble cherry-picking.
-- **`S*` (current record)** — Fastest verified speedup on that task across blind runs and arena submissions.
-- **Log progress to `S*` (`%`)** — Average of `100 × max(0, min(1, ln(S) / ln(S*)))` across verified tasks (`≤ 1.00×` strictly scores `0%`; matching `S*` scores `100%`).
-
-## Verified tasks (`Suite v0.4`)
-
-| Task | Track | Math certificate | Baseline | Current record S* |
-| :--- | :--- | :--- | ---: | ---: |
-| [Multi-factor portfolio QP & sensitivity](tasks/factor-portfolio-kkt-sensitivity/) | `convex-optimal-transport` | Primal-dual KKT + implicit shock Jacobian (`≤ 10⁻¹⁰`) | 1.00× | **194.919×** |
-| [Multi-channel irregular L1 trend filtering](tasks/irregular-weighted-trend-filtering/) | `signal-statistics` | Fenchel–Rockafellar box-dual gap (`≤ 10⁻⁹ × scale`) | 1.00× | **137.010×** |
-| [Kramers–Kronig Loewner operator matvec](tasks/confluent-loewner-kernel-matvec/) | `sequence-matrix-kernels` | 60-digit Decimal oracle + adjoint invariant (`≤ 2 × 10⁻¹²`) | 1.00× | **97.204×** |
-| [Biharmonic clamped-plate saddle sensitivity](tasks/biharmonic-saddle-sensitivity/) | `linear-algebra-pde` | Saddle KKT + implicit Jacobian residual (`≤ 10⁻¹⁰`) | 1.00× | **89.739×** |
-| [Prime-field recurrence synthesis & forecast](tasks/prime-field-recurrence-forecast/) | `algebra-geometry-coding` | Minimal monic annihilator + O(10¹⁷) shift invariant | 1.00× | **79.714×** |
-| [Decaying causal attention v2](tasks/decaying-causal-attention-v2/) | `sequence-matrix-kernels` | Exact RoPE Taylor operator error (`≤ 10⁻⁹`) | 1.00× | **52.510×** |
-| [Capacitated hub assignment & potentials](tasks/capacitated-hub-assignment-potentials/) | `graph-combinatorial` | Exact integer capacity + zero-gap LP potentials | 1.00× | **47.333×** |
-| [Exact minimum cycle mean & potentials](tasks/minimum-cycle-mean-potentials/) | `graph-combinatorial` | Exact integer cycle + complementary-slackness potentials | 1.00× | **39.010×** |
-| [Multiscale Matérn-3/2 GP log-likelihood](tasks/multiscale-matern-gp-loglik/) | `signal-statistics` | 56-digit Decimal Kalman oracle (`≤ 2 × 10⁻¹¹`) | 1.00× | **30.127×** |
-| [Asymmetric unbalanced optimal transport](tasks/certified-asymmetric-uot/) | `convex-optimal-transport` | Fenchel–Rockafellar primal-dual KL gap (`≤ 10⁻¹¹ × scale`) | 1.00× | **26.351×** |
-
-## Contribute a task
-
-Open a [Task Proposal Issue](https://github.com/Halley-Lab/EndlessAccelBench/issues/new?template=task_proposal.yml) to align on a bottleneck and certificate first, or scaffold directly with `eab new` (you mainly fill in **3 files**: `environment/baseline.py`, `tests/task.py`, and `README.md` / `instruction.md`):
-
-| Domain track | Verified | Example bottlenecks |
-| :--- | ---: | :--- |
-| `sequence-matrix-kernels` | 2 | Structured scans, divided-difference / Toeplitz / Loewner operators |
-| `convex-optimal-transport` | 2 | Conic & factor QPs, implicit KKT differentiation, transport duality |
-| `graph-combinatorial` | 2 | Parametric cycle means, capacitated matching, network flow duality |
-| `linear-algebra-pde` | 1 | Saddle-point PDE systems, spectral / boundary-integral solvers |
-| `signal-statistics` | 2 | Irregular variational recovery, exact multiscale state-space inference |
-| `algebra-geometry-coding` | 1 | Finite-field recurrences, polynomial & lattice algorithms |
-
-```bash
-eab new my-task --track linear-algebra-pde --certificate operator-invariant --proposer @your-handle
-# Fill in baseline.py, task.py (with generate_holdout), instruction.md, and README.md, then synchronize & test:
-eab sync my-task
-eab check my-task --require-science
-eab redteam my-task --require-science
-```
-
-Read [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [attribution & Technical Report details](https://halley-lab.github.io/EndlessAccelBench/contributors/). To build the static website locally without scientific packages: `pip install -e . && eab site --out _site`.
-
-[MIT License](LICENSE) · [Citation](CITATION.cff) · [Halley-Lab](https://github.com/Halley-Lab)

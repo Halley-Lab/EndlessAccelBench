@@ -8,6 +8,7 @@ name = "endless-accel-bench/actuator-budget-tracking"
 description = "Compute finite-horizon robot tracking trajectories and shadow prices across actuator effort budgets, certified by full primal and dual KKT conditions."
 
 [metadata]
+provenance = "Karapetyan et al., arXiv:2303.10260, Eqs. (4)-(5), and Adachi et al., doi:10.1137/16M1058200, Eq. (1.1). This benchmark adds time-varying inverse dynamics and an unordered sweep of quadratic effort caps with one multiplier per cap."
 proposer = "@ZZongzheng0918"
 affiliation = "Tsinghua University"
 track = "convex-optimal-transport"

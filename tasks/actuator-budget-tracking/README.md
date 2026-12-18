@@ -29,6 +29,18 @@ The two timing groups cover shorter and longer sweeps of the budget curve.
 The out-of-distribution cases increase the horizon and sweep length, expand
 the weight and inertia ranges, and include more restrictive caps.
 
+The tracking and input penalties follow the offline formulation of
+[Karapetyan et al., Eqs. (4)–(5)](https://arxiv.org/pdf/2303.10260#page=2).
+Here we work in position coordinates with time-varying weights and
+eliminate the controls using the mechanical inverse dynamics $u=Dx$.
+Each constrained problem is exactly the ellipsoidal trust-region problem
+of [Adachi et al., Eq. (1.1)](https://doi.org/10.1137/16M1058200) up to an
+additive constant. In their notation the step is $x$, the linear term
+is $g=-Qr$, $A=Q+D^\top P D$, $B=D^\top W D$ and $\Delta=\sqrt b$.
+The invertible leading blocks of $D$ make $B$ positive definite.
+The shared mechanical instance, shuffled sweep of effort caps and required
+shadow prices for both active and slack caps are benchmark choices.
+
 ## Mathematical Certificate
 
 For $u=Dx$, $e=u^\top W u$ and a multiplier $\lambda$ on $(e-b)/2$, the

@@ -66,6 +66,21 @@ def _instance(rng, t, d, count, max_mass, min_stiffness, spread, min_ratio):
     return {"blocks": blocks, "target": target, "q": q, "p": p, "w": w, "budgets": budgets}
 
 
+def worked_sample():
+    blocks = np.zeros((3, 3, 1, 1))
+    blocks[0] = 1.0
+    inp = {
+        "blocks": blocks,
+        "target": np.array([[4.0], [0.0], [0.0]]),
+        "q": np.ones((3, 1)),
+        "p": np.ones((3, 1)),
+        "w": np.ones((3, 1)),
+        "budgets": np.array([1.0, 9.0]),
+    }
+    paths = np.array([[[1.0], [0.0], [0.0]], [[2.0], [0.0], [0.0]]])
+    return inp, (paths, np.array([2.0, 0.0]))
+
+
 def generate_group(seed, group, index):
     rng = np.random.default_rng(seed)
     if group == "short-sweep":

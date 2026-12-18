@@ -14,6 +14,18 @@ The two timing groups exchange the strongly conducting axis. The larger
 holdout grids vary in shape and parity, contain more inclusions and have
 stronger directional anisotropy and local material contrast.
 
+[Abdulle, Arjmand and Paganoni, Eqs. (2)–(3)](https://arxiv.org/pdf/1901.09758#page=1)
+give the effective tensor and periodic corrector equations for a continuum
+coefficient $a(y)$. Here $a$ is diagonal in the grid axes. At a face
+between cells with normal conductivities $a_L$ and $a_R$, two half-cell
+resistances in series give the unit-grid conductance
+$2/(1/a_L+1/a_R)$. These face values form $K$. Replacing the gradient
+by periodic forward differences gives $D^\top K(e_j+D u_j)=0$.
+The discrete energy formula in Eq. (2) reduces to the mean flux because
+$(D u_i)^\top q_j=u_i^\top D^\top q_j=0$ for the corrector solution.
+The benchmark varies the anisotropy and certifies the fields as well as
+the homogenized tensor.
+
 ## Mathematical Certificate
 
 Let $D$ be the periodic forward difference, $K$ the diagonal matrix of face

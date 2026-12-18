@@ -47,6 +47,16 @@ def _cell(rng, group, rows, cols, ratio, contrast, islands):
     return {"kx": a, "ky": b}
 
 
+def worked_sample():
+    inp = {
+        "kx": np.array([[1.0, 3.0], [1.0, 3.0]]),
+        "ky": np.full((2, 2), 2.0),
+    }
+    u = np.zeros((2, 2, 2))
+    u[0] = np.array([[-0.25, 0.25], [-0.25, 0.25]])
+    return inp, (u, np.diag([1.5, 2.0]))
+
+
 def generate_group(seed, group, index):
     rng = np.random.default_rng(seed)
     rows, cols = ((96, 48), (120, 56), (144, 64))[index]

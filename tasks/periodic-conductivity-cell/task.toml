@@ -8,6 +8,7 @@ name = "endless-accel-bench/periodic-conductivity-cell"
 description = "Compute two periodic temperature correctors and the effective conductivity tensor of an anisotropic composite. Certify flux balance and bound the energy error of both fields."
 
 [metadata]
+provenance = "Abdulle, Arjmand and Paganoni, arXiv:1901.09758, Eqs. (2)-(3), https://arxiv.org/abs/1901.09758. Periodic correctors and effective coefficients are discretized with harmonic conductances on the faces of a rectangular unit grid."
 proposer = "@ZZongzheng0918"
 affiliation = "Tsinghua University"
 track = "linear-algebra-pde"

@@ -83,6 +83,19 @@ def _instance(rng, B, T, d, m, width, count, gaps):
     return {"A": A, "C": C, "p": p, "r": r, "mu": mu, "y": y, "seen": seen}
 
 
+def worked_sample():
+    inp = {
+        "A": np.array([[[0.5]]]),
+        "C": np.ones((1, 1)),
+        "mu": np.zeros((1, 1)),
+        "p": np.full((2, 1), 4.0),
+        "r": np.full((2, 1), 4.0),
+        "y": np.array([[[99.0], [4.0]]]),
+        "seen": np.array([[[False], [True]]]),
+    }
+    return inp, np.array([[[8 / 9], [20 / 9]]])
+
+
 def generate_group(seed, group, index):
     rng = np.random.default_rng(seed)
     B, T, d, m = ((48, 224, 16, 8), (56, 160, 20, 9), (40, 192, 24, 12))[index]

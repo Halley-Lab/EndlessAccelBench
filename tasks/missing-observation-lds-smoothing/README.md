@@ -20,9 +20,14 @@ has more independently received packets and the burst group also has longer
 packets. This tests whether a solver can handle changes in both matrix size
 and the number of measurements that differ between runs.
 
-For background on the relationship between Kalman smoothing and block
-tridiagonal systems, see [Aravkin et al.](https://arxiv.org/abs/1303.5237).
-The benchmark focuses on amortizing work across *different* observation masks.
+[Aravkin, Bell, Burke and Pillonetto, Eq. (II.3)](https://arxiv.org/pdf/1303.5237#page=2)
+minimize a sum of precision-weighted measurement and process errors.
+Here the initial innovation is measured from a run-specific prior mean.
+The sensor matrix is shared and each measurement precision is diagonal.
+Dropping a packet removes its residual from the sum, or equivalently sets
+that entry of the precision to zero. The benchmark batches independent
+copies with shared transitions and sensors but different masks and data.
+These masks usually produce different normal matrices.
 
 ## Mathematical Certificate
 

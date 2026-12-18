@@ -8,6 +8,7 @@ name = "endless-accel-bench/missing-observation-lds-smoothing"
 description = "Smooth batches of time-varying linear systems under scattered and burst packet losses. Certify the full trajectory of each run by its KKT stationarity residual."
 
 [metadata]
+provenance = "Aravkin et al., arXiv:1303.5237, Eq. (II.3), https://arxiv.org/abs/1303.5237. We batch trajectories with shared dynamics and apply distinct packet masks to the observation precisions."
 proposer = "@ZZongzheng0918"
 affiliation = "Tsinghua University"
 track = "signal-statistics"

@@ -32,7 +32,8 @@ class TestEndlessAccelBench(unittest.TestCase):
         lifecycle = lifecycle_by_problem(REPO_ROOT)
         verified = {pid for pid, entry in lifecycle.items() if entry["status"] == "active"}
         self.assertEqual(len(verified), 8)
-        self.assertEqual(verified, {tdir.name for tdir in dirs})
+        # New task directories enter Staging until a maintainer verifies them.
+        self.assertLessEqual(verified, {tdir.name for tdir in dirs})
         tracks_seen = set()
         cert_counts: Counter[str] = Counter()
         for tdir in dirs:
@@ -507,6 +508,7 @@ class TestEndlessAccelBench(unittest.TestCase):
             rel_dir = Path(tmp) / "rel"
             manifest = export_release(work, rel_dir)
             self.assertEqual(manifest["active_exported"], len(active_before))
+            self.assertEqual({p.name for p in (rel_dir / "tasks").iterdir() if p.is_dir()}, active_before)
             self.assertFalse((rel_dir / "tasks" / "community-staging-task").exists())
 
             html = build_site(work, Path(tmp) / "site").read_text(encoding="utf-8")

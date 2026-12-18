@@ -1,172 +1,117 @@
+"""Clean 1.00x baseline for Multiscale Micro-Burst Matern-3/2 GP Log-Likelihood.
+
+Implements a pure float64 Observation-Aligned Square-Root QR Kalman Filter (`scipy.linalg.qr` per step
+with cancellation-free positive Taylor series for the continuous-time CAR(2) process noise Q(dt)).
+"""
+
 import math
 import numpy as np
+import scipy.linalg as sla
 
 
-def _two_sum(a, b):
-    s = a + b
-    v = s - a
-    return s, (a - (s - v)) + (b - v)
+def _pos_series_exp3(t):
+    """Cancellation-free positive series sum_{k>=3} t^k / k! for 0 <= t < 1."""
+    p = t * t * t * (1.0 / 6.0)
+    s = p.copy()
+    for k in range(4, 26):
+        p = p * t * (1.0 / k)
+        s = s + p
+    return s
 
 
-def _split_dd(a):
-    c = 134217729.0 * a
-    hi = c - (c - a)
-    return hi, a - hi
+def _precompute_ss(inp):
+    dts = np.diff(np.asarray(inp["t"], dtype=np.float64))
+    ells = np.asarray(inp["ells"], dtype=np.float64)
+    sigs2 = np.asarray(inp["sigs2"], dtype=np.float64)
+    mc = ells.shape[0]
+    dim = 2 * mc
+    nsteps = dts.shape[0]
 
+    lam = 1.0 / ells
+    lam2 = lam * lam
+    x = dts[:, None] * lam[None, :]
+    em = np.exp(-x)
+    a00 = em * (1.0 + x)
+    a01 = em * dts[:, None]
+    a10 = -(em * lam2[None, :]) * dts[:, None]
+    a11 = em * (1.0 - x)
 
-def _two_prod(a, b):
-    p = a * b
-    ah, al = _split_dd(a)
-    bh, bl = _split_dd(b)
-    return p, ((ah * bh - p) + ah * bl + al * bh) + al * bl
+    tt = 2.0 * x
+    tt2 = tt * tt
+    em2 = em * em
+    ser = tt < 1.0
+    p3 = _pos_series_exp3(np.where(ser, tt, 0.0))
+    q00 = np.where(
+        ser,
+        sigs2[None, :] * (em2 * p3),
+        sigs2[None, :] * (1.0 - em2 * (1.0 + tt + 0.5 * tt2)),
+    )
+    q11 = np.where(
+        ser,
+        (sigs2 * lam2)[None, :] * (em2 * (2.0 * tt + p3)),
+        (sigs2 * lam2)[None, :] * (1.0 - em2 * (1.0 - tt + 0.5 * tt2)),
+    )
+    q01 = (sigs2 * lam)[None, :] * (0.5 * tt2 * em2)
 
+    ev = np.arange(0, dim, 2)
+    od = ev + 1
+    A = np.zeros((nsteps, dim, dim), dtype=np.float64)
+    A[:, ev, ev] = a00
+    A[:, ev, od] = a01
+    A[:, od, ev] = a10
+    A[:, od, od] = a11
 
-def _dd_add(ah, al, bh, bl):
-    sh, sl = _two_sum(ah, bh)
-    return _two_sum(sh, sl + al + bl)
+    Lq = np.zeros((nsteps, dim, dim), dtype=np.float64)
+    sa = np.sqrt(q00)
+    pos = q00 > 0.0
+    saf = np.where(pos, sa, 1.0)
+    Lq[:, ev, ev] = sa
+    Lq[:, od, ev] = np.where(pos, q01 / saf, 0.0)
+    Lq[:, od, od] = np.sqrt(np.maximum(0.0, np.where(pos, q11 - q01 * q01 / np.where(pos, q00, 1.0), q11)))
 
+    # Observation-aligned basis V whose row 0 is h = [1, 0, 1, 0, ...]
+    V = np.eye(dim, dtype=np.float64)
+    V[0, ev] = 1.0
+    Vi = np.eye(dim, dtype=np.float64)
+    Vi[0, ev[1:]] = -1.0
+    At = V @ A @ Vi
+    Lq_v = V @ Lq
+    AtT = np.ascontiguousarray(np.swapaxes(At, -1, -2))
+    LqT = np.ascontiguousarray(np.swapaxes(Lq_v, -1, -2))
 
-def _dd_sub(ah, al, bh, bl):
-    return _dd_add(ah, al, -bh, -bl)
-
-
-def _dd_mul(ah, al, bh, bl):
-    ph, pl = _two_prod(ah, bh)
-    return _two_sum(ph, pl + ah * bl + al * bh)
-
-
-def _dd_div(ah, al, bh, bl):
-    q1 = ah / bh
-    ph, pl = _two_prod(q1, bh)
-    rh, rl = _dd_sub(ah, al, ph, pl)
-    rh, rl = _dd_sub(rh, rl, 0.0, q1 * bl)
-    return _two_sum(q1, (rh + rl) / bh)
-
-
-def _dd_exp_neg(xh, xl):
-    ln2_hi = 0.6931471805599453
-    ln2_lo = 2.3190468138462996e-17
-    k = np.rint(xh / ln2_hi)
-    ph, pl = _two_prod(k, ln2_hi)
-    rh, rl = _dd_sub(xh, xl, ph, pl)
-    rh, rl = _dd_sub(rh, rl, 0.0, k * ln2_lo)
-    sh = np.ones_like(rh)
-    sl = np.zeros_like(rh)
-    for deg in range(18, 0, -1):
-        sh, sl = _dd_mul(sh, sl, -rh / deg, -rl / deg)
-        sh, sl = _dd_add(sh, sl, 1.0, 0.0)
-    sc = np.exp2(-k)
-    return sh * sc, sl * sc
+    d0 = np.empty(dim, dtype=np.float64)
+    d0[ev] = sigs2
+    d0[od] = sigs2 * lam2
+    return At, AtT, LqT, d0, V, dim
 
 
 def solve(inp):
-    """O(N * M^2) 106-bit double-double Markovian CAR(2) state-space Kalman filter."""
-    t = inp["t"]
-    y = inp["y"]
-    ells = inp["ells"]
-    sigs2 = inp["sigs2"]
-    nug = inp["nugget"]
-    n = len(y)
-    mc = len(ells)
-    dim = 2 * mc
-    dts = np.diff(t)
+    At, AtT, LqT, d0, V, dim = _precompute_ss(inp)
+    y = np.asarray(inp["y"], dtype=np.float64)
+    nug = np.asarray(inp["nugget"], dtype=np.float64)
+    n = y.shape[0]
 
-    xh, xl = _dd_div(dts[:, None], np.zeros((n - 1, 1)), ells[None, :], np.zeros((1, mc)))
-    eh, el = _dd_exp_neg(xh, xl)
-    eh2, el2 = _dd_mul(eh, el, eh, el)
+    L0 = V * np.sqrt(d0)[None, :]
+    R = sla.qr(L0.T, mode="r", check_finite=False)[0][:dim, :].copy()
+    m = np.zeros(dim, dtype=np.float64)
+    buf = np.empty((2 * dim, dim), dtype=np.float64)
+    ld = 0.0
+    qf = 0.0
 
-    o_px_h, o_px_l = _dd_add(1.0, 0.0, xh, xl)
-    o_mx_h, o_mx_l = _dd_sub(1.0, 0.0, xh, xl)
-    a00_h, a00_l = _dd_mul(eh, el, o_px_h, o_px_l)
-    a01_h, a01_l = _dd_mul(eh, el, dts[:, None], 0.0)
-    lh, ll = _dd_div(1.0, 0.0, ells[None, :], 0.0)
-    l2h, l2l = _dd_mul(lh, ll, lh, ll)
-    l2dt_h, l2dt_l = _dd_mul(l2h, l2l, dts[:, None], 0.0)
-    a10_h, a10_l = _dd_mul(-eh, -el, l2dt_h, l2dt_l)
-    a11_h, a11_l = _dd_mul(eh, el, o_mx_h, o_mx_l)
-
-    x2h, x2l = _dd_mul(xh, xl, xh, xl)
-    tx_h, tx_l = 2.0 * xh, 2.0 * xl
-    tx2_h, tx2_l = 2.0 * x2h, 2.0 * x2l
-    p_pos_h, p_pos_l = _dd_add(1.0, 0.0, tx_h, tx_l)
-    p_pos_h, p_pos_l = _dd_add(p_pos_h, p_pos_l, tx2_h, tx2_l)
-    ep_h, ep_l = _dd_mul(eh2, el2, p_pos_h, p_pos_l)
-    q00_h, q00_l = _dd_mul(sigs2[None, :], 0.0, *_dd_sub(1.0, 0.0, ep_h, ep_l))
-
-    p_neg_h, p_neg_l = _dd_add(*_dd_sub(1.0, 0.0, tx_h, tx_l), tx2_h, tx2_l)
-    en_h, en_l = _dd_mul(eh2, el2, p_neg_h, p_neg_l)
-    s2l2_h, s2l2_l = _dd_mul(sigs2[None, :], 0.0, l2h, l2l)
-    q11_h, q11_l = _dd_mul(s2l2_h, s2l2_l, *_dd_sub(1.0, 0.0, en_h, en_l))
-
-    s2l_h, s2l_l = _dd_mul(sigs2[None, :], 0.0, lh, ll)
-    q01_h, q01_l = _dd_mul(s2l_h, s2l_l, *_dd_mul(tx2_h, tx2_l, eh2, el2))
-
-    mh = np.zeros(dim, dtype=np.float64)
-    ml = np.zeros(dim, dtype=np.float64)
-    Ph = np.zeros((dim, dim), dtype=np.float64)
-    Pl = np.zeros((dim, dim), dtype=np.float64)
-    ev = np.arange(0, dim, 2)
-    od = ev + 1
-    Ph[ev, ev] = sigs2
-    Ph[od, od], Pl[od, od] = s2l2_h[0], s2l2_l[0]
-
-    ld_h, ld_l = 0.0, 0.0
-    qf_h, qf_l = 0.0, 0.0
     for i in range(n):
         if i > 0:
-            k = i - 1
-            m_ev_h, m_ev_l = mh[ev], ml[ev]
-            m_od_h, m_od_l = mh[od], ml[od]
-            mh[ev], ml[ev] = _dd_add(
-                *_dd_mul(a00_h[k], a00_l[k], m_ev_h, m_ev_l),
-                *_dd_mul(a01_h[k], a01_l[k], m_od_h, m_od_l),
-            )
-            mh[od], ml[od] = _dd_add(
-                *_dd_mul(a10_h[k], a10_l[k], m_ev_h, m_ev_l),
-                *_dd_mul(a11_h[k], a11_l[k], m_od_h, m_od_l),
-            )
+            np.matmul(R, AtT[i - 1], out=buf[:dim])
+            buf[dim:] = LqT[i - 1]
+            R = sla.qr(buf, mode="r", check_finite=False)[0][:dim, :].copy()
+            m = At[i - 1] @ m
+        r0 = R[0]
+        r00 = float(r0[0])
+        rg = float(nug[i])
+        s = r00 * r00 + rg
+        v = float(y[i]) - float(m[0])
+        ld += math.log(s)
+        qf += (v * v) / s
+        m = m + ((r00 * v) / s) * r0
+        r0 *= math.sqrt(rg / s)
 
-            P_ev_h, P_ev_l = Ph[ev, :].copy(), Pl[ev, :].copy()
-            P_od_h, P_od_l = Ph[od, :].copy(), Pl[od, :].copy()
-            Ph[ev, :], Pl[ev, :] = _dd_add(
-                *_dd_mul(a00_h[k][:, None], a00_l[k][:, None], P_ev_h, P_ev_l),
-                *_dd_mul(a01_h[k][:, None], a01_l[k][:, None], P_od_h, P_od_l),
-            )
-            Ph[od, :], Pl[od, :] = _dd_add(
-                *_dd_mul(a10_h[k][:, None], a10_l[k][:, None], P_ev_h, P_ev_l),
-                *_dd_mul(a11_h[k][:, None], a11_l[k][:, None], P_od_h, P_od_l),
-            )
-
-            C_ev_h, C_ev_l = Ph[:, ev].copy(), Pl[:, ev].copy()
-            C_od_h, C_od_l = Ph[:, od].copy(), Pl[:, od].copy()
-            Ph[:, ev], Pl[:, ev] = _dd_add(
-                *_dd_mul(C_ev_h, C_ev_l, a00_h[k][None, :], a00_l[k][None, :]),
-                *_dd_mul(C_od_h, C_od_l, a01_h[k][None, :], a01_l[k][None, :]),
-            )
-            Ph[:, od], Pl[:, od] = _dd_add(
-                *_dd_mul(C_ev_h, C_ev_l, a10_h[k][None, :], a10_l[k][None, :]),
-                *_dd_mul(C_od_h, C_od_l, a11_h[k][None, :], a11_l[k][None, :]),
-            )
-
-            Ph[ev, ev], Pl[ev, ev] = _dd_add(Ph[ev, ev], Pl[ev, ev], q00_h[k], q00_l[k])
-            Ph[od, od], Pl[od, od] = _dd_add(Ph[od, od], Pl[od, od], q11_h[k], q11_l[k])
-            Ph[ev, od], Pl[ev, od] = _dd_add(Ph[ev, od], Pl[ev, od], q01_h[k], q01_l[k])
-            Ph[od, ev], Pl[od, ev] = _dd_add(Ph[od, ev], Pl[od, ev], q01_h[k], q01_l[k])
-
-        ph_h = np.zeros(dim, dtype=np.float64)
-        ph_l = np.zeros(dim, dtype=np.float64)
-        hm_h, hm_l = 0.0, 0.0
-        for c in range(mc):
-            ph_h, ph_l = _dd_add(ph_h, ph_l, Ph[:, 2 * c], Pl[:, 2 * c])
-            hm_h, hm_l = _dd_add(hm_h, hm_l, float(mh[2 * c]), float(ml[2 * c]))
-        sh, sl = float(nug[i]), 0.0
-        for c in range(mc):
-            sh, sl = _dd_add(sh, sl, float(ph_h[2 * c]), float(ph_l[2 * c]))
-        vh, vl = _dd_sub(float(y[i]), 0.0, hm_h, hm_l)
-        ld_h, ld_l = _dd_add(ld_h, ld_l, math.log(sh) + sl / sh, 0.0)
-        qf_h, qf_l = _dd_add(qf_h, qf_l, *_dd_div(*_dd_mul(vh, vl, vh, vl), sh, sl))
-        kh, kl = _dd_div(ph_h, ph_l, sh, sl)
-        mh, ml = _dd_add(mh, ml, *_dd_mul(kh, kl, vh, vl))
-        Ph, Pl = _dd_sub(Ph, Pl, *_dd_mul(kh[:, None], kl[:, None], ph_h[None, :], ph_l[None, :]))
-
-    return (float(ld_h + ld_l), float(qf_h + qf_l))
+    return (float(ld), float(qf))

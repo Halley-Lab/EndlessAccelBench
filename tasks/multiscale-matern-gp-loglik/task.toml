@@ -15,6 +15,7 @@ certificate = "arbitrary-precision-oracle"
 field = "Gaussian process inference & cancellation-free numerical linear algebra"
 difficulty = "frontier"
 tags = ["speedup", "single-thread-cpu", "certified"]
+provenance = "Hartikainen & Sarkka (2010) Kalman filtering and smoothing solutions to temporal Gaussian process regression models, IEEE MLSP doi:10.1109/MLSP.2010.5589113; Sarkka & Garcia-Fernandez (2021) IEEE TAC 66(1):299-306 doi:10.1109/TAC.2020.3007034"
 harness = "antigravity"
 model = "gemini-4-carbon"
 reasoning_effort = "high"

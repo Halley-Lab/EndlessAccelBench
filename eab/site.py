@@ -10,13 +10,20 @@ import re
 import shutil
 from typing import Any, Dict, List, Optional, Tuple
 
-from eab.benchmark import load_benchmark_snapshot, log_progress_pct
-from eab.config import CERTIFICATE_TYPES, DIFFICULTY_TIERS
+from eab.benchmark import NOISE_FLOOR_SPEEDUP, load_benchmark_snapshot, time_saved_pct
+from eab.challenge_site import challenges, feature, issue_link
+from eab.community import CHALLENGES_NEEDED, TASKS_NEEDED, TEAM_ISSUE, community_credit
+from eab.config import CERTIFICATE_TYPES, DIFFICULTY_TIERS, load_lifecycle
 from eab.docs_site import contributors, documentation, inline
 from eab.site_theme import HOME, REPO, STATIC, command, icon, orbit, page, tabs
 
 Row = Dict[str, Any]
 ARTIFACTS = ("instruction.md", "task.toml", "environment/baseline.py", "tests/task.py", "README.md")
+
+
+def _artifacts_for_task(task: Row) -> Tuple[str, ...]:
+    base_rel = "environment/baseline.cpp" if task.get("stack") == "cpp17" else "environment/baseline.py"
+    return ("instruction.md", "task.toml", base_rel, "tests/task.py", "README.md")
 HARBOR = "harbor run -p {path} -a codex -m openai/gpt-6.3-astra"
 TRACKS = {
     "sequence-matrix-kernels": "Matrix kernels",
@@ -85,39 +92,34 @@ def _hero(snap: Row, peak: float) -> str:
         (len(boards["blind_harnesses"]), "Harnesses"),
         (f'{counts["tracks_covered"]}/{counts["tracks_total"]}', "Tracks seeded"),
     ]
-    stages = [
-        ("baseline", "1.00× baseline", "Clean NumPy / SciPy"),
-        ("certificate", "Math check", "Blocks approximations"),
-        ("staging", "Staging", "Calibrate with agents"),
-        ("verified", "Verified", "Counts on leaderboards"),
-        ("retired", "Endless rotation", "Retire when saturated"),
-    ]
-    flow = "".join(
-        f'<li>{icon(symbol)}<div><strong>{title}</strong><small>{caption}</small></div></li>'
-        for symbol, title, caption in stages
-    )
     values = "".join(f'<div><dt>{label}</dt><dd>{value}</dd></div>' for value, label in stats)
     harbor_run = HARBOR.format(path="_export/tasks").replace(" -m ", " \\\n  -m ")
     quick = tabs("quick", "Quickstart", [
         ("harbor", "Harbor", command("eab export --out _export\n" + harbor_run)),
         ("local", "Local CLI", command('pip install -e ".[science]"\neab scores')),
     ])
-    suite = snap.get("suite_version", "v" + str(snap["version"]))
+    top_blind = boards["blind_models"][0] if boards.get("blind_models") else None
+    top_saved = float(top_blind["time_saved_pct"]) if top_blind else 0.0
+    top_lbl = (
+        f'{top_blind["model"]} · {top_saved:.1f}% saved ({top_blind["solved_at_2x"]}/{top_blind["tasks_total"]} ≥2×)'
+        if top_blind
+        else ""
+    )
     return f"""
     <div class="hero">
       <div>
-        <p class="kicker">Halley-Lab <span>/</span> 1 CPU · Pure Algorithm <span>/</span> Suite {escape(suite)}</p>
+        <p class="kicker">Halley-Lab <span>/</span> Endless Algorithmic Acceleration</p>
         <h1>Endless<em>Accel</em>Bench</h1>
-        <p class="subtitle">How fast can an AI agent make an algorithm — without breaking the math?</p>
-        <p class="intro">Each task gives the agent a clean 1.00× NumPy/SciPy baseline on one CPU core — no GPUs, no multi-threading, no Cython.
-        To run 5×–50× faster, the agent must discover a better algorithm that still passes an exact mathematical check.</p>
+        <p class="subtitle">Can AI agents make scientific code faster?</p>
+        <p class="intro">Agents start with working code from scientific research and open-source software.
+        We check each answer with a mathematical certificate and measure time saved on unseen inputs.
+        Our <a class="link" href="challenges/">challenge pilot</a> tests whether those gains survive a change in the inputs.</p>
         <div class="actions"><a class="btn primary" href="#leaderboards">View leaderboards {icon("down")}</a>
         <a class="btn" href="#tasks">Explore tasks {icon("arrow")}</a></div>
         <dl class="stats">{values}</dl>
       </div>
-      <div>{orbit(peak)}<div class="terminal">{quick}</div></div>
-    </div>
-    <a class="flow" href="docs/#lifecycle" title="How tasks enter, rank agents, and retire when saturated"><ol>{flow}</ol></a>"""
+      <div>{orbit(peak, top_saved, top_lbl)}<div class="terminal">{quick}</div></div>
+    </div>"""
 
 
 def _table(
@@ -182,7 +184,10 @@ def _ranking(
                 name += f'<small>{escape(r["harness"])}</small>'
             elif r.get("harnesses"):
                 name += f'<small>{escape(" · ".join(r["harnesses"]))}</small>'
-        pct = r["limit_proximity_pct"]
+        ts_pct = float(r.get("time_saved_pct") or 0.0)
+        s2x = int(r.get("solved_at_2x", 0))
+        s2x_pct = float(r.get("solved_at_2x_pct") or 0.0)
+        valid_n = int(r.get("tasks_valid", r.get("tasks_accelerated", 0)))
         effort_td = ""
         if show_effort:
             eff_rank = int(r.get("effort_rank", 0))
@@ -198,13 +203,15 @@ def _ranking(
         body.append(
             f'<tr{best_attr}><td {rank_attrs}>{i:02}</td><th scope="row">{name}</th>'
             f'{effort_td}'
-            f'<td><strong>{r["geomean_speedup"]:.2f}×</strong></td>'
-            f'<td><div class="proximity">{_bar(pct)}{pct:.1f}%</div></td>'
-            f'<td>{r["peak_speedup"]:.2f}×</td><td>{r["limits_held"]}</td>'
-            f'<td>{r["tasks_accelerated"]}/{r["tasks_total"]}</td></tr>'
+            f'<td data-sort="{ts_pct:.2f}"><div class="proximity">{_bar(ts_pct)}<strong>{ts_pct:.1f}%</strong></div></td>'
+            f'<td data-sort="{s2x_pct:.2f}"><strong>{s2x}/{r["tasks_total"]}</strong> <small>({s2x_pct:.0f}%)</small></td>'
+            f'<td data-sort="{r["geomean_speedup"]:.3f}">{r["geomean_speedup"]:.2f}×</td>'
+            f'<td data-sort="{r["peak_speedup"]:.3f}">{r["peak_speedup"]:.2f}×</td>'
+            f'<td>{r["limits_held"]}</td>'
+            f'<td data-sort="{valid_n}">{valid_n}/{r["tasks_total"]}</td></tr>'
         )
     headers = ["Rank", kind] + (["Effort"] if show_effort else []) + [
-        "Avg speedup", "Log progress to S*", "Peak", "Records", "Tasks &gt;1×"
+        "Time saved", "Solved &ge;2×", "Geomean", "Peak", "Records", "Valid"
     ]
     left_cols = (2,) if show_effort else ()
     header_bar = f'<p class="note">{note}</p>' if note else ""
@@ -217,20 +224,20 @@ def _ranking(
             "</div></div>"
         )
     effort_clause = (
-        "Each thinking-effort tier is ranked separately. "
+        "Reasoning-effort tiers are listed separately."
         if show_effort
-        else "Each harness uses its fastest verified run per task. "
+        else "Each harness is scored by its single best complete (model, effort) run without cross-run cherry-picking."
     )
     table = _table(headers, body, kind + " ranking", sortable=True, left_cols=left_cols)
     return header_bar + table + (
-        '<p class="fine"><b>How to read:</b> Ranked by <b>Avg speedup</b> (geometric mean over the 1.00× baseline; '
-        'failed or missing tasks count as 1.00×). <b>Log progress to S*</b> measures orders-of-magnitude progress from '
-        '1.00× toward the current record S* (≤ 1.00× scores 0%; matching S* scores 100%). '
+        '<p class="fine"><b>Metrics:</b> <b>Time saved</b> is the mean percentage of baseline runtime eliminated '
+        'across verified tasks (<code>100 × (1 − 1/S)</code>; runs that fail verification or fall below 1.05× score 0%). '
+        '<b>Solved &ge;2×</b> counts verified tasks accelerated by at least 2.0×, and <b>Geomean</b> reports the geometric-mean speedup. '
         + effort_clause + "</p>"
     )
 
 
-def _matrix(active: List[Row], runs: List[Run], limits: Dict[str, float]) -> str:
+def _matrix(active: List[Row], runs: List[Run], limits: Dict[str, float], noise_floor: float = NOISE_FLOOR_SPEEDUP) -> str:
     headers = ["Verified task", "Baseline"] + [
         f'{escape(run.model)}<small>{escape(run.label)}</small>' for run in runs
     ] + ["Limit S*"]
@@ -246,8 +253,8 @@ def _matrix(active: List[Row], runs: List[Run], limits: Dict[str, float]) -> str
             winner = ' class="winner"' if speed and speed == best else ""
             cell = "—"
             if result:
-                pct = log_progress_pct(speed, limit)
-                cell = f'{speed:.3f}×<small>{pct:.1f}%</small>' if speed else '0.000×<small>0.0% · Failed</small>'
+                saved = time_saved_pct(speed, noise_floor)
+                cell = f'{speed:.3f}×<small>{saved:.1f}% saved</small>' if speed else '0.000×<small>0.0% · Failed</small>'
                 if winner:
                     cell += '<span class="sr-only">Fastest blind run</span>'
             cells.append(f'<td{winner}>{cell}</td>')
@@ -256,8 +263,9 @@ def _matrix(active: List[Row], runs: List[Run], limits: Dict[str, float]) -> str
             f'{"".join(cells)}<td><strong>{limit:.3f}×</strong></td></tr>'
         )
     return (
-        '<p class="note"><b>Speedup on every task</b> · Each cell shows speedup over the 1.00× baseline and '
-        'log-scale progress toward S* (≤ 1.00× scores 0%). Highlighted cells mark the fastest blind run on that task.</p>'
+        '<p class="note"><b>Per-task speedup and time saved</b> · Each cell reports speedup over the 1.00× baseline '
+        'and percentage of runtime saved (<code>1 − 1/S</code>; runs below 1.05× or failing verification score 0%). '
+        'Highlighted cells mark the fastest blind run on each task.</p>'
         '<div class="matrix">' + _table(headers, body, "Per-task speedup matrix") + "</div>"
     )
 
@@ -294,18 +302,19 @@ def _task_records(tasks: List[Row], runs: List[Run], limits: Dict[str, float]) -
             f'<td>{holder_html}</td></tr>'
         )
     return (
-        '<p class="note"><b>Best-known record S* on every verified task</b> · Combines controlled blind sweeps '
-        'and open arena solver PRs without penalizing single-task contributors on unsubmitted tasks.</p>'
+        '<p class="note"><b>Best-known speedup S* per verified task</b> · Fastest certified speedup observed across '
+        'official blind evaluations and archived benchmark records.</p>'
         + _table(["Verified task", "Record S*", "Paired median", "Record holder"], body, "Per-task records", left_cols=(3,))
     )
 
 
 def _boards(snap: Row, runs: List[Run], limits: Dict[str, float], people: str) -> str:
     boards = snap["leaderboards"]
+    noise_floor = float((snap.get("scoring") or {}).get("noise_floor_speedup", NOISE_FLOOR_SPEEDUP))
     arena_panel = (
         _task_records(snap["active_problems"], runs, limits)
         + '<p class="note" style="margin-top:1.75rem"><b>Full-suite Model × Harness configurations</b> · '
-        'Controlled blind sweeps separated by (harness, model, thinking effort).</p>'
+        'Controlled blind evaluations separated by harness, model, and reasoning effort.</p>'
         + _ranking(
             boards["blind_pairs"],
             "Model × Harness",
@@ -317,18 +326,18 @@ def _boards(snap: Row, runs: List[Run], limits: Dict[str, float], people: str) -
         ("models", icon("model") + "Models", _ranking(
             boards["blind_models"],
             "Model",
-            note="Controlled blind runs · Same clean baseline, isolated workspace, ranked by (model, thinking effort).",
+            note="Controlled blind evaluations on a locked single-thread CPU host, ranked by mean Time Saved (%).",
             best_key="best_for_model",
             best_label="Best per model",
         )),
         ("harnesses", icon("harness") + "Agent Harnesses", _ranking(
             boards["blind_harnesses"],
             "Agent harness",
-            note="Controlled blind runs · Best single complete (model, thinking effort) run per agent scaffold (no multi-run cherry-picking).",
+            note="Controlled blind evaluations · Best single complete (model, reasoning effort) run per agent harness.",
         )),
-        ("matrix", icon("matrix") + "Per-Task Matrix", _matrix(snap["active_problems"], runs, limits)),
+        ("matrix", icon("matrix") + "Per-Task Matrix", _matrix(snap["active_problems"], runs, limits, noise_floor)),
         ("arena", icon("arena") + "All-Time Records", arena_panel),
-        ("contributors", icon("people") + "Contributors", people + '<a class="link" href="contributors/">How to contribute a task →</a>'),
+        ("contributors", icon("people") + "Contributors", people + '<a class="link" href="contributors/">How to contribute →</a>'),
     ]
     return f"""<section id="leaderboards" class="section">
       <div class="heading"><h2>Leaderboards</h2><a class="link" href="docs/#evaluation">How scoring works {icon("arrow")}</a></div>
@@ -336,7 +345,20 @@ def _boards(snap: Row, runs: List[Run], limits: Dict[str, float], people: str) -
     </section>"""
 
 
-def _people(boards: Row) -> str:
+def _people(boards: Row, credit: Row) -> str:
+    rows = []
+    for person in sorted(credit["people"], key=lambda p: not p["contributor"]):
+        status = "<strong>Contributor</strong>" if person["contributor"] else "In progress"
+        rows.append(f'<tr><th scope="row">{escape(person["handle"])}</th>'
+                    f'<td>{len(person["challenges"])}</td><td>{len(person["verified_tasks"])}</td>'
+                    f'<td>{status}</td></tr>')
+    recognition = f"""<div id="recognition"><h3>Community Contributors</h3>
+      <p class="note">Earn Contributor status with <b>{CHALLENGES_NEEDED} distinct, independently confirmed challenges</b>
+      or <b>{TASKS_NEEDED} distinct tasks promoted to Verified</b>. Every accepted contribution gets credit from day one.
+      You cannot challenge a task, solver or repair you helped create, even with a different agent.</p>
+      {_table(["GitHub", "Confirmed challenges", "Verified tasks", "Status"], rows, "Community credit")}
+      <p class="fine">Joining the Challenge Team is optional. Duplicate findings count once.
+      <a class="link" href="{HOME}contributors/credits.json">Credit details (JSON) {icon("down")}</a></p></div>"""
     proposals = [
         f'<tr><th scope="row">{escape(r["proposer"])}<small>{escape(r["affiliation"])}</small></th>'
         f'<td>{r["active_problems"]}</td><td>{len(r["tracks"])}</td><td>{r["total_problems"]}</td></tr>'
@@ -348,7 +370,7 @@ def _people(boards: Row) -> str:
         for r in boards["solvers"]
     ]
     return (
-        '<div class="duo"><div><h3>Task Proposers</h3>'
+        recognition + '<div class="duo"><div><h3>Task Proposers</h3>'
         + _table(["Proposer", "Verified", "Tracks", "Total"], proposals, "Proposers")
         + '</div><div><h3>Limit Holders</h3>'
         + _table(["Solver", "Records", "Submitted", "Submitted avg", "Peak"], solvers, "Arena contributors")
@@ -412,10 +434,14 @@ def _comparison(task: Row, runs: List[Run], limit: float) -> str:
 def _task(task: Row, runs: List[Run], limit: float, folder: Path) -> str:
     pid, track, cert = task["id"], task["track"], task["certificate"]
     pool, tier = task["pool"], task["tier"]
+    stack = task.get("stack", "python")
     tags = [pool.title(), tier.replace("-", " ").title(), TRACKS.get(track, track), CERTS.get(cert, cert)]
+    if stack == "cpp17":
+        tags.append("C++17")
     badges = "".join(f'<span>{escape(tag)}</span>' for tag in tags)
     files = []
-    for i, artifact in enumerate(ARTIFACTS[:-1]):
+    t_arts = _artifacts_for_task(task)
+    for i, artifact in enumerate(t_arts[:-1]):
         name = Path(artifact).name
         code = escape((folder / name).read_text(encoding="utf-8"))
         files.append((str(i), artifact, f'<a class="raw link" href="tasks/{pid}/{name}">Raw {name} {icon("out")}</a>'
@@ -423,21 +449,27 @@ def _task(task: Row, runs: List[Run], limit: float, folder: Path) -> str:
     retirement = ""
     if pool == "retired":
         retirement = f'<p class="note">Retired / Saturated Archive · {escape(task["retired_reason"])}</p>'
-    search = " ".join(str(task[k]) for k in (
-        "title", "id", "description", "proposer", "track_label", "track", "field", "certificate", "certificate_label"
+    prov_html = ""
+    if task.get("provenance"):
+        prov_html = f'<p class="fine"><b>Provenance:</b> {escape(task["provenance"])}</p>'
+    sol_name = "solution.cpp" if stack == "cpp17" else "solution.py"
+    lim_saved = time_saved_pct(limit)
+    search = " ".join(str(task.get(k, "")) for k in (
+        "title", "id", "description", "proposer", "track_label", "track", "field", "certificate", "certificate_label", "stack", "provenance"
     ))
     return f"""<details class="task" id="task-{pid}" data-search="{escape(search)}" data-track="{escape(track)}"
       data-certificate="{escape(cert)}" data-tier="{escape(tier)}" data-pool="{escape(pool)}">
     <summary>
       <span><span class="tags">{badges}</span><strong>{escape(task["title"])}</strong>
       <span class="meta">{pid} · {escape(task["proposer"])}</span></span>
-      <span class="metric"><b>{limit:.3f}×</b><small>Best-known limit</small></span>{icon("plus")}
+      <span class="metric"><b>{limit:.3f}×</b><small>Record S* · {lim_saved:.0f}% saved</small></span>{icon("plus")}
     </summary>
-    <div class="content">{retirement}<p>{escape(task["description"])}</p>
+    <div class="content">{retirement}<p>{escape(task["description"])}</p>{prov_html}
     {_comparison(task, runs, limit)}
+    {issue_link("input_challenge", "Challenge this task", task_id=pid)}
     <h3>Harbor files</h3>{tabs("file-" + pid, "Task source files", files)}
     <h3>Run this task</h3>
-    {command("eab run " + pid + " solution.py")}
+    {command("eab run " + pid + " " + sol_name)}
     {command(HARBOR.format(path="tasks/" + pid))}
     </div></details>"""
 
@@ -482,22 +514,36 @@ def _explorer(snap: Row, runs: List[Run], limits: Dict[str, float], out: Path) -
 
 def _llms(snap: Row, limits: Dict[str, float]) -> str:
     lines = [
-        "# EndlessAccelBench", "", "> Harbor-native, mathematically certified single-thread algorithmic acceleration.",
+        "# EndlessAccelBench", "", "> Harbor-native benchmark for single-CPU algorithmic acceleration with exact mathematical verification.",
         "", snap["canary"], "", f'Version {snap["version"]} · revision {snap["revision"]}',
         "Only verified tasks count toward rankings. Staging tasks await calibration. Retired tasks remain archived.",
-        "Raw speedup is relative to the proposer's locked 1.00× baseline. S* includes certified blind and arena runs.",
-        "Rank primarily by geometric-mean speedup (floor 1.00×), then mean log-scale progress toward S* "
-        "(100 * max(0, min(1, ln(S) / ln(S*))), strictly 0% for S <= 1.00×).",
-        "Models and Arena pair standings treat each (model, reasoning_effort) tier as a separate entry.",
-        "Use the task_limits mapping for S*. Task best_known_speedup records the arena reference.",
+        "Raw speedup is measured relative to each task's 1.00× baseline. S* tracks all-time certified records.",
+        "Submissions are ranked by mean Time Saved (%) = mean(100 * (1 - 1/S)) over active verified tasks (failed certificates or "
+        "S < 1.05× score 0%), followed by Solved >=2× and geometric-mean speedup (×).",
+        "Model and Model × Harness standings report each (model, reasoning_effort) tier separately.",
+        "Use the task_limits mapping for S*. Task best_known_speedup records the archived reference record.",
         "", "## Resources", "", f"- [Snapshot]({HOME}benchmark.json)", f"- [Evaluation]({HOME}docs/#evaluation)",
         f"- [Contributors]({HOME}contributors/)", f"- [Lifecycle]({HOME}docs/#lifecycle)", f"- [Repository]({REPO})",
     ]
+    lines.extend([
+        "", "## Input challenges (unranked pilot)", "",
+        f"- [Cases and review process]({HOME}challenges/)",
+        f"- [Open round brief]({REPO}/blob/main/challenges/round_01.txt)",
+        f"- [Challenge Team]({REPO}/issues/{TEAM_ISSUE})",
+        f"- [Contributor credit]({HOME}contributors/credits.json)",
+        "Challenge other people's work only. Disclose every agent used and separate measurements from hypotheses.",
+        f"- [Paired measurements and traces]({HOME}challenges/pilot.json)",
+        f"- [Confirmed community contributions]({HOME}challenges/records.json)",
+        f"- [Public transformations]({REPO}/blob/main/challenges/public_cases.py)",
+        f"- [Submit a public input recipe]({REPO}/issues/new?template=input_challenge.yml)",
+        f"- [Suggest a repair]({REPO}/issues/new?template=repair_idea.yml)",
+        "Use public examples only. Keep fast solvers and holdout data private. Challenge results never enter the blind scores.",
+    ])
     for task in snap["problems"]:
         pid = task["id"]
         lines.extend(["", f"## {pid}", "", f'{task["pool"]} · {task["track"]} · {task["certificate"]} · '
                       f'{task["tier"]} · S* {limits[pid]:.3f}×', ""])
-        lines.extend(f"- [{src}]({HOME}tasks/{pid}/{Path(src).name})" for src in ARTIFACTS)
+        lines.extend(f"- [{src}]({HOME}tasks/{pid}/{Path(src).name})" for src in _artifacts_for_task(task))
     return "\n".join(lines) + "\n"
 
 
@@ -513,14 +559,23 @@ def build_site(repo_root: Path, out_dir: Path) -> Path:
     for task in snap["problems"]:
         folder = out_dir / task["dir"]
         folder.mkdir(parents=True, exist_ok=True)
-        for artifact in ARTIFACTS:
+        for artifact in _artifacts_for_task(task):
             shutil.copyfile(repo_root / task["dir"] / artifact, folder / Path(artifact).name)
-    people = _people(snap["leaderboards"])
-    home = _hero(snap, peak) + _boards(snap, runs, limits, people) + _explorer(snap, runs, limits, out_dir)
-    for section, body in [("", home), ("Docs", documentation(repo_root)), ("Contributors", contributors(snap, people))]:
+    source = repo_root / "challenges"
+    pilot = json.loads((source / "pilot.json").read_text(encoding="utf-8"))
+    records = json.loads((source / "records.json").read_text(encoding="utf-8"))
+    credit = community_credit(snap["problems"], records, load_lifecycle(repo_root))
+    people = _people(snap["leaderboards"], credit)
+    home = _hero(snap, peak) + feature(pilot) + _boards(snap, runs, limits, people)
+    home += _explorer(snap, runs, limits, out_dir)
+    for section, body in [("", home), ("Challenges", challenges(pilot, records)), ("Docs", documentation(repo_root)),
+                          ("Contributors", contributors(snap, people))]:
         folder = out_dir / section.lower()
         folder.mkdir(exist_ok=True)
         (folder / "index.html").write_text(page(section, snap["version"], body), encoding="utf-8")
+    (out_dir / "contributors" / "credits.json").write_text(json.dumps(credit, indent=2) + "\n", encoding="utf-8")
+    for name in ("pilot.json", "records.json"):
+        shutil.copyfile(source / name, out_dir / "challenges" / name)
     (out_dir / "benchmark.json").write_text(json.dumps(snap, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     (out_dir / "llms.txt").write_text(_llms(snap, limits), encoding="utf-8")
     return out_dir / "index.html"

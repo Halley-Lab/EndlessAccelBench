@@ -71,14 +71,7 @@ p {text-wrap:pretty}
 .stats dt {font-size:13px; color:var(--muted)}
 .stats dd {font-size:25px; line-height:1.1; font-weight:550; letter-spacing:-.055em}
 .orbit {display:block; width:100%; margin:0 auto 16px; font:14px var(--mono); letter-spacing:-.035em}
-.flow {display:block; padding:23px 0; border-block:1px solid var(--rule)}
-.flow ol {display:flex; justify-content:space-between; align-items:center; list-style:none}
-.flow li,.flow li:not(:first-child):before {display:flex; align-items:center}
-.flow li {gap:12px; font-size:14px}
-.flow li:not(:first-child):before {content:"→"; font:20px var(--mono); margin-right:clamp(3px,1.5vw,24px); color:var(--dim)}
-.flow .icon {color:var(--blue); width:26px; height:26px; stroke-width:1.5}
-.flow small,table small,.metric small,.result small {display:block; font:normal 12px/1.55 var(--sans); color:var(--dim)}
-.flow:hover strong {color:var(--blue)}
+table small,.metric small,.result small {display:block; font:normal 12px/1.55 var(--sans); color:var(--dim)}
 
 /* Terminal and source tabs */
 [role=tablist] {display:flex; align-items:stretch; gap:26px; overflow-x:auto; scrollbar-width:thin; color:var(--muted); border-bottom:1px solid var(--line)}
@@ -213,9 +206,6 @@ details[open]>summary>.icon {transform:rotate(45deg)}
 
 @media(max-width:1060px) {
   .hero {gap:3%}
-  .flow li {gap:7px; font-size:13px}
-  .flow li:not(:first-child):before {margin-right:0}
-  .flow .icon {width:22px; height:22px}
   .duo {gap:18px}
   .duo td,.duo th {padding:12px 9px}
   .links {gap:17px}
@@ -229,8 +219,6 @@ details[open]>summary>.icon {transform:rotate(45deg)}
   .hero .intro {max-width:65ch}
   .hero>div:last-child {display:grid; grid-template-columns:1fr 1.1fr; gap:14px; align-items:center}
   .orbit {margin-bottom:0}
-  .flow li {flex-direction:column; align-items:start; position:relative}
-  .flow li:not(:first-child):before {position:absolute; left:-26px; font-size:16px}
   .duo {grid-template-columns:1fr; gap:0}
   .manual {grid-template-columns:190px 1fr; gap:20px}
   .mast nav {font-size:13px}
@@ -249,8 +237,6 @@ details[open]>summary>.icon {transform:rotate(45deg)}
   .manual nav a {padding:0; font-size:14px}
   .hero>div:last-child {display:block}
   .orbit {max-width:440px; margin:0 auto 15px}
-  .flow ol {display:grid; grid-template-columns:repeat(3,1fr); align-items:start; gap:16px}
-  .flow li:not(:first-child):before {display:none}
   .filters {display:block}
   .filters b {display:block; margin-bottom:7px}
   .section {margin-top:38px}
@@ -274,11 +260,6 @@ details[open]>summary>.icon {transform:rotate(45deg)}
   .stats {gap:0; justify-content:space-between; margin-top:24px}
   .stats dt {font-size:11px}
   .stats dd {font-size:21px}
-  .flow ol {grid-template-columns:1fr; gap:0}
-  .flow li {flex-direction:row; align-items:center; gap:14px; font-size:14px}
-  .flow li div {display:flex; justify-content:space-between; align-items:baseline; flex:1; gap:8px}
-  .flow li+li {padding-top:17px}
-  .flow li:not(:first-child):before {display:block; content:""; left:10px; top:1px; height:14px; border-left:1px dashed var(--rule)}
   .btn {gap:6px; font-size:13px; padding:12px}
   .actions {gap:8px}
   .heading {gap:6px}
@@ -296,8 +277,89 @@ details[open]>summary>.icon {transform:rotate(45deg)}
   .mast nav {gap:0 7px}
   .mast nav,.stats dt {font-size:11px}
   .btn {padding:11px 8px; font-size:12px}
-  .flow li {font-size:12px; gap:8px}
-  .flow li small {font-size:11px}
   .stats dt {font-size:10px}
   .theme {width:28px; height:28px}
+}
+
+/* Input challenges */
+.feature,.sequence,.prompt {display:flex; align-items:center; justify-content:space-between; gap:18px}
+.feature {border-block:1px solid var(--rule); padding:21px 0}
+.feature .kicker,.replay .heading .kicker {margin:0}
+.feature strong {font:500 clamp(22px,2.1vw,28px)/1.25 var(--serif); letter-spacing:-.035em; display:block; margin-top:6px}
+.feature:hover strong,.feature .icon,.fast {color:var(--blue)}
+.feature .icon {width:21px; height:21px; margin-left:4px}
+.slow {color:light-dark(#b14318,#ffab83)}
+.sequence {gap:clamp(28px,4.6vw,70px)}
+.sequence span {position:relative}
+.sequence span+span:before {content:"→"; color:var(--dim); position:absolute; right:calc(100% + clamp(6px,1.6vw,26px)); bottom:0}
+.sequence small {display:block; color:var(--muted)}
+.sequence b {font:550 clamp(16px,1.65vw,21px)/1.25 var(--mono); letter-spacing:-.055em}
+.hero .intro .link {font:inherit; display:inline}
+.challenge-head .intro {max-width:75ch}
+.records {list-style:none; margin-top:14px; overflow-wrap:anywhere}
+.records li {padding:14px 0; border-top:1px solid var(--line)}
+.records b {margin-left:12px}
+.records small {color:var(--muted)}
+.challenge-head .actions {margin-top:18px; column-gap:24px}
+.replay {margin-top:40px}
+.replay+.replay,#contribute,.pilot-method {border-top:1px solid var(--rule); padding-top:38px}
+.replay .heading {margin-bottom:10px}
+.replay .tabset {margin:22px 0 0; border-radius:12px 12px 0 0; border:1px solid var(--line); background:var(--card)}
+.replay [role=tablist] {gap:0; border-radius:11px 11px 0 0}
+.replay [role=tab] {position:relative; display:grid; justify-items:start; flex:1; min-width:0; gap:6px; padding:18px clamp(12px,2.6vw,34px); font-size:13px}
+.replay [role=tab]+[role=tab] {border-left:1px solid var(--line)}
+.replay [role=tab][aria-selected=true] {background:var(--soft)}
+.replay [role=tab][aria-selected=false]:hover {background:var(--wash)}
+.replay [role=tab] b {font:550 clamp(24px,3vw,38px)/1.15 var(--mono); letter-spacing:-.065em}
+.observation {display:grid; align-items:center; grid-template-columns:1.2fr 1fr; gap:5%; padding:26px clamp(16px,2.6vw,34px); color:var(--muted)}
+.finding {display:flex; align-items:center; gap:24px}
+.numbering {flex:none; width:124px; text-align:center; font-size:12px}
+.numbering>div {display:grid; grid-template-columns:repeat(4,1fr); gap:3px; margin-bottom:6px}
+.numbering span:not(.sr-only) {display:grid; place-items:center; aspect-ratio:1; background:var(--wash); font:13px var(--mono); border-radius:4px}
+.numbering div span:nth-child(-n+2) {background:var(--blue); color:var(--card); font-weight:bold}
+.observation .kicker {margin-bottom:10px}
+.observation h3 {margin:0 0 10px; font-size:26px; color:var(--ink)}
+.trace {font-size:13px; color:var(--ink)}
+.trace caption {text-align:left; margin-bottom:10px; font-size:14px; font-weight:550}
+.trace tbody th {font:500 13px var(--sans)}
+.trace :is(th,td) {padding:9px}
+.trace td {color:var(--blue)}
+.paired {border:1px solid var(--line); border-top:none; border-radius:0 0 12px 12px}
+.paired summary {padding:12px clamp(16px,2.6vw,34px); color:var(--blue); font-weight:500; font-size:14px}
+.paired :is(th,td) {padding:10px clamp(12px,2.6vw,34px)}
+.prompt {margin-top:18px; flex-wrap:wrap; gap:10px}
+.prompt b {margin-right:6px}
+.prompt .actions {column-gap:20px}
+.join {display:grid; grid-template-columns:repeat(3,1fr); gap:16px}
+.join>div {display:flex; flex-direction:column; gap:12px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:22px}
+.join h3 {margin:0}
+.join p {color:var(--muted); margin-bottom:auto}
+@media(max-width:940px) {
+  .mast nav {gap:10px; font-size:13px}
+  .links {gap:12px}
+  .github {padding-left:10px}
+  .observation,.join {grid-template-columns:1fr; gap:18px}
+  .join>div {gap:8px; padding:18px}
+}
+@media(max-width:770px) {
+  .mast nav {gap:0 8px}
+  .links {gap:4px}
+  .github {padding:0}
+  .feature {align-items:stretch; flex-direction:column}
+  .sequence {gap:20px}
+  .sequence span+span:before {right:calc(100% + 4px)}
+  .replay [role=tab] {padding:14px 6px; justify-items:center; font-size:12px}
+  .replay [role=tab] b {font-size:clamp(17px,4.6vw,24px)}
+  .trace :is(th,td),.paired :is(th,td) {font-size:12px; padding:8px 4px}
+}
+@media(max-width:600px) {
+  .finding {flex-direction:column; gap:14px}
+}
+@media(max-width:470px) {
+  .mast nav {font-size:clamp(10px,2.95vw,13px)}
+  .replay [role=tab] .step-no {display:none}
+  .replay [role=tab] {font-size:11px}
+  .observation {padding:18px 12px}
+  .trace :is(th,td),.paired :is(th,td) {font-size:11px; padding:7px 2px; white-space:normal}
+  .replay .heading .kicker {letter-spacing:.02em}
 }

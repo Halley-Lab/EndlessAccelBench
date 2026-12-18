@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="174" viewBox="0 0 900 174" role="img" aria-labelledby="title description">
+  <title id="title">One physical grid, three cell orderings</title>
+  <desc id="description">The highlighted cells are neighbors. Renumbering changes their index gap. Measured speedups on larger tomography cases are relative to the baseline on those same inputs.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; fill: #19263e }
+    .panel { fill: #f7f9fc; stroke: #d6dfea }
+    .cell { fill: #e6ebf2 }
+    .header { font-size: 18px; font-weight: 600 }
+    .grid { font-size: 14px; font-variant-numeric: tabular-nums; text-anchor: middle }
+    .neighbor { fill: currentColor }
+    .highlight { fill: white; font-weight: 600 }
+    .ratio { font-size: 40px; font-weight: 650; letter-spacing: -1.6px; fill: currentColor }
+    .label { font-size: 15px; fill: #526378 }
+    .fast { color: #244cb3 }
+    .slow { color: #b04414 }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e6edf3 }
+      .panel { fill: #151b23; stroke: #343e4c }
+      .cell { fill: #283343 }
+      .highlight { fill: #111827 }
+      .label { fill: #b1bdcf }
+      .fast { color: #99bbff }
+      .slow { color: #ffa476 }
+    }
+  </style>
+  <defs>
+    <g id="tile-row">
+      <rect width="24" height="24" rx="4"/>
+      <rect x="27" width="24" height="24" rx="4"/>
+      <rect x="54" width="24" height="24" rx="4"/>
+      <rect x="81" width="24" height="24" rx="4"/>
+    </g>
+    <g id="grid">
+      <g class="cell">
+        <use href="#tile-row"/><use href="#tile-row" y="27"/><use href="#tile-row" y="54"/><use href="#tile-row" y="81"/>
+      </g>
+      <rect class="neighbor" width="24" height="24" rx="4"/>
+      <rect class="neighbor" x="27" width="24" height="24" rx="4"/>
+    </g>
+  </defs>
+  <g transform="translate(0 0)" class="fast">
+    <rect class="panel" x="0.5" y="0.5" width="287" height="173" rx="12"/>
+    <text class="header" x="20" y="32">Original grid</text>
+    <g class="grid" transform="translate(20 50)">
+      <use href="#grid"/>
+      <text y="17"><tspan x="12" class="highlight">1</tspan><tspan x="39" class="highlight">2</tspan><tspan x="66">3</tspan><tspan x="93">4</tspan></text>
+      <text y="44"><tspan x="12">5</tspan><tspan x="39">6</tspan><tspan x="66">7</tspan><tspan x="93">8</tspan></text>
+      <text y="71"><tspan x="12">9</tspan><tspan x="39">10</tspan><tspan x="66">11</tspan><tspan x="93">12</tspan></text>
+      <text y="98"><tspan x="12">13</tspan><tspan x="39">14</tspan><tspan x="66">15</tspan><tspan x="93">16</tspan></text>
+    </g>
+    <text class="ratio" x="146" y="104">8.21×</text>
+    <text class="label" x="148" y="130">IDs 1 and 2</text>
+  </g>
+  <g transform="translate(306 0)" class="slow">
+    <rect class="panel" x="0.5" y="0.5" width="287" height="173" rx="12"/>
+    <text class="header" x="20" y="32">Renumbered grid</text>
+    <g class="grid" transform="translate(20 50)">
+      <use href="#grid"/>
+      <text y="17"><tspan x="12" class="highlight">1</tspan><tspan x="39" class="highlight">9</tspan><tspan x="66">2</tspan><tspan x="93">10</tspan></text>
+      <text y="44"><tspan x="12">11</tspan><tspan x="39">3</tspan><tspan x="66">12</tspan><tspan x="93">4</tspan></text>
+      <text y="71"><tspan x="12">5</tspan><tspan x="39">13</tspan><tspan x="66">6</tspan><tspan x="93">14</tspan></text>
+      <text y="98"><tspan x="12">15</tspan><tspan x="39">7</tspan><tspan x="66">16</tspan><tspan x="93">8</tspan></text>
+    </g>
+    <text class="ratio" x="146" y="104">0.84×</text>
+    <text class="label" x="148" y="130">IDs 1 and 9</text>
+  </g>
+  <g transform="translate(612 0)" class="fast">
+    <rect class="panel" x="0.5" y="0.5" width="287" height="173" rx="12"/>
+    <text class="header" x="20" y="32">Repaired solver</text>
+    <g class="grid" transform="translate(20 50)">
+      <use href="#grid"/>
+      <text y="17"><tspan x="12" class="highlight">16</tspan><tspan x="39" class="highlight">15</tspan><tspan x="66">13</tspan><tspan x="93">10</tspan></text>
+      <text y="44"><tspan x="12">14</tspan><tspan x="39">12</tspan><tspan x="66">9</tspan><tspan x="93">6</tspan></text>
+      <text y="71"><tspan x="12">11</tspan><tspan x="39">8</tspan><tspan x="66">5</tspan><tspan x="93">3</tspan></text>
+      <text y="98"><tspan x="12">7</tspan><tspan x="39">4</tspan><tspan x="66">2</tspan><tspan x="93">1</tspan></text>
+    </g>
+    <text class="ratio" x="146" y="104">6.94×</text>
+    <text class="label" x="148" y="130">IDs 16 and 15</text>
+  </g>
+</svg>

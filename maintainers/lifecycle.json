@@ -1,84 +1,68 @@
 {
   "decisions": [
     {
-      "id": "decaying-causal-attention-v2",
+      "id": "capacitated-hub-assignment-potentials",
       "action": "verify",
-      "tier": "tier-3",
+      "tier": "tier-2",
       "reviewer": "@jweihe",
-      "note": "Verified Harbor task (Suite v0.4): passed 8/8 adversarial certificate probes (1e-9 L-inf exact RoPE 2nd-order Taylor operator + OOD sequence/head dimensions).",
-      "date": "2026-12-15T00:00:00Z"
+      "note": "Verified seed exemplar: Kennington-Helgason / Bertsekas capacitated semi-assignment optimal transport with np.partition dual coordinate-ascent warm-start and incremental multi-source Dijkstra baseline; passed worked_sample() and 8/8 certificate probes.",
+      "date": "2026-12-18T00:00:00Z"
     },
     {
       "id": "certified-asymmetric-uot",
       "action": "verify",
       "tier": "tier-2",
       "reviewer": "@jweihe",
-      "note": "Verified Harbor task (Suite v0.4): passed 8/8 adversarial certificate probes (Fenchel-Rockafellar primal-dual KL gap <= 1e-11*scale + OOD rectangular scaling).",
-      "date": "2026-12-15T00:00:00Z"
+      "note": "Verified seed exemplar: Chizat-Peyre-Schmitzer-Vialard (2018) unbalanced optimal transport with Type-II Anderson-accelerated stabilized Sinkhorn baseline on matrices up to 1120 × 1200 across two transport regimes; passed worked_sample() and 8/8 certificate probes.",
+      "date": "2026-12-18T00:00:00Z"
     },
     {
-      "id": "biharmonic-saddle-sensitivity",
+      "id": "eit-adjoint-tomography",
       "action": "verify",
-      "tier": "tier-2",
+      "tier": "tier-3",
       "reviewer": "@jweihe",
-      "note": "Verified Harbor task (Suite v0.4): passed 8/8 adversarial certificate probes (rebalanced multi-patch 2D biharmonic saddle-point KKT + implicit Jacobian residual <= 1e-10).",
-      "date": "2026-12-15T03:30:00Z"
+      "note": "Verified seed exemplar: Somersalo-Cheney-Isaacson Complete Electrode Model 2D EIT nonlinear PDE inverse problem with sparse-LU Eisenstat-Walker Newton-CG and multi-RHS adjoint sensitivity baseline; passed worked_sample() and 8/8 certificate probes.",
+      "date": "2026-12-18T00:00:00Z"
     },
     {
-      "id": "minimum-cycle-mean-potentials",
+      "id": "graded-volterra-memory-resolvent",
       "action": "verify",
-      "tier": "tier-2",
+      "tier": "tier-3",
       "reviewer": "@jweihe",
-      "note": "Verified Harbor task (Suite v0.4): passed 8/8 adversarial certificate probes (exact integer directed cycle + complementary-slackness node potentials).",
-      "date": "2026-12-15T00:00:00Z"
+      "note": "Verified seed exemplar: Stynes-O'Riordan-Gracia non-uniform graded-mesh damped power-law Volterra integral resolvent with exponential-gauge degree-6 Horner slab-streamed BLAS-3 block-marching baseline and 52-digit Decimal oracle; passed worked_sample() and 8/8 certificate probes.",
+      "date": "2026-12-18T00:00:00Z"
     },
     {
       "id": "irregular-weighted-trend-filtering",
       "action": "verify",
       "tier": "tier-2",
       "reviewer": "@jweihe",
-      "note": "Verified Harbor task (Suite v0.4): passed 8/8 adversarial certificate probes (multi-channel Jacobi-preconditioned FISTA baseline + Fenchel-Rockafellar box-dual gap <= 1e-9*scale).",
-      "date": "2026-12-15T03:30:00Z"
+      "note": "Verified seed exemplar: Kim-Koh-Boyd-Gorinevsky (2009) multi-channel irregular heteroscedastic L1 trend filtering with pentadiagonal solveh_banded primal-dual IPM baseline across T<=2100, C<=42; passed worked_sample() and 8/8 certificate probes.",
+      "date": "2026-12-18T00:00:00Z"
     },
     {
-      "id": "prime-field-recurrence-forecast",
+      "id": "mincost-circulation-potentials",
       "action": "verify",
       "tier": "tier-3",
       "reviewer": "@jweihe",
-      "note": "Verified Harbor task (Suite v0.4): passed 8/8 adversarial certificate probes (minimal monic prime-field recurrence annihilator + O(10^17) multi-horizon shift operator invariant).",
-      "date": "2026-12-15T00:00:00Z"
+      "note": "Verified seed exemplar (C++17 -O3): Goldberg / LEMON minimum-cost circulation with flat-CSR 4-ary heap capacity-scaling SSP baseline and exact int128 complementary-slackness certificate; passed worked_sample() and 8/8 certificate probes.",
+      "date": "2026-12-18T00:00:00Z"
+    },
+    {
+      "id": "multichannel-block-toeplitz-solve",
+      "action": "verify",
+      "tier": "tier-2",
+      "reviewer": "@jweihe",
+      "note": "Verified seed exemplar: Wiggins-Robinson / Kailath-Kung-Morf multichannel SPD Block-Toeplitz Wiener-Hopf linear system with natural (2N-1) block-circulant FFT preconditioned batched CG baseline; passed worked_sample() and 8/8 certificate probes.",
+      "date": "2026-12-18T00:00:00Z"
     },
     {
       "id": "multiscale-matern-gp-loglik",
       "action": "verify",
       "tier": "tier-2",
       "reviewer": "@jweihe",
-      "note": "Verified Harbor task (Suite v0.4): passed 8/8 adversarial certificate probes (O(N) 106-bit double-double state-space Kalman baseline + 56-digit Decimal oracle at 2e-11 relative error).",
-      "date": "2026-12-15T03:30:00Z"
-    },
-    {
-      "id": "confluent-loewner-kernel-matvec",
-      "action": "verify",
-      "tier": "tier-2",
-      "reviewer": "@jweihe",
-      "note": "Verified Harbor task (Suite v0.4): passed 8/8 adversarial certificate probes (near-singular Kramers-Kronig log-arctan Loewner operator + 60-digit Decimal oracle at 2e-12 relative error).",
-      "date": "2026-12-15T03:30:00Z"
-    },
-    {
-      "id": "factor-portfolio-kkt-sensitivity",
-      "action": "verify",
-      "tier": "tier-2",
-      "reviewer": "@jweihe",
-      "note": "Verified Harbor task (Suite v0.4): passed 8/8 adversarial certificate probes (matrix-free O(N K) diagonally scaled CG IPM baseline + primal-dual KKT & implicit shock Jacobian <= 1e-10).",
-      "date": "2026-12-15T03:30:00Z"
-    },
-    {
-      "id": "capacitated-hub-assignment-potentials",
-      "action": "verify",
-      "tier": "tier-2",
-      "reviewer": "@jweihe",
-      "note": "Verified Harbor task (Suite v0.4): passed 8/8 adversarial certificate probes (compact (N, M) exchange-graph SSP baseline + exact integer capacity & zero-gap LP dual potentials).",
-      "date": "2026-12-15T03:30:00Z"
+      "note": "Verified seed exemplar: Hartikainen-Sarkka state-space Matern-3/2 Gaussian Process exact log-likelihood on irregular micro-burst series with observation-aligned square-root QR Kalman filter baseline and 56-digit Decimal / double-double oracle; passed worked_sample() and 8/8 certificate probes.",
+      "date": "2026-12-18T00:00:00Z"
     }
   ]
 }

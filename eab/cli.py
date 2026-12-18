@@ -12,11 +12,16 @@ from eab import CANARY, PROJECT_TITLE, __version__
 from eab.benchmark import audit_suite_integrity, load_benchmark_snapshot, now_iso
 from eab.config import CERTIFICATE_TYPES, DEFAULT_TRACKS, DIFFICULTY_TIERS, is_maintainer, load_config
 from eab.evaluation import evaluate_attempts, export_release, import_harbor_job
+from eab.cpp17 import CPP17_CONTAINER_EVALUATE_PY
 from eab.redteam import redteam_problem
 from eab.harbor import (
     CONTAINER_EVALUATE_PY,
+    CPP17_DOCKERFILE_TEMPLATE,
     DOCKERFILE_TEMPLATE,
     HARBOR_CANARY,
+    render_cpp17_solve_sh,
+    render_cpp17_test_sh,
+    render_public_cases_cpp17_py,
     render_public_cases_py,
     render_solve_sh,
     render_test_sh,
@@ -189,6 +194,8 @@ def cmd_new(args: argparse.Namespace) -> int:
         raise SystemExit(f"eab: unknown certificate {cert!r}; choose from {sorted(CERTIFICATE_TYPES)}.")
     proposer = args.proposer.strip()
     check_handle(proposer, "--proposer", "eab new")
+    stack = str(getattr(args, "stack", "python") or "python").strip().lower()
+    prov = str(getattr(args, "provenance", "") or "TODO: Cite published paper DOI/arXiv + equation or upstream library commit.").strip()
 
     tdir = root / "tasks" / pid
     if tdir.exists():
@@ -204,6 +211,8 @@ def cmd_new(args: argparse.Namespace) -> int:
         f'name = "endless-accel-bench/{pid}"\n'
         'description = "TODO: One-sentence summary of the computational problem and certificate."\n\n'
         "[metadata]\n"
+        + (f'stack = "{stack}"\n' if stack == "cpp17" else "")
+        + f'provenance = "{prov}"\n'
         f'proposer = "{proposer}"\n'
         'affiliation = ""\n'
         f'track = "{track}"\n'
@@ -253,6 +262,11 @@ def cmd_new(args: argparse.Namespace) -> int:
         "CASES = 6\n"
         "ROUNDS = 7\n"
         "TIME_LIMIT_S = 20.0\n\n\n"
+        "def worked_sample():\n"
+        "    # Small hand-checkable example matching `instruction.md` (verified automatically by `eab check`)\n"
+        "    inp = {\"A\": np.array([[2.0, 0.0], [0.0, 4.0]]), \"b\": np.array([6.0, 8.0])}\n"
+        "    expected_out = np.array([3.0, 2.0])\n"
+        "    return inp, expected_out\n\n\n"
         "def generate(seed):\n"
         "    rng = np.random.default_rng(seed)\n"
         "    # TODO: public instance size (~15 ms - 3000 ms batch baseline runtime)\n"
@@ -282,18 +296,37 @@ def cmd_new(args: argparse.Namespace) -> int:
     )
 
     (tdir / "task.toml").write_text(task_toml, encoding="utf-8")
-    (tdir / "instruction.md").write_text(instruction_md, encoding="utf-8")
     (tdir / "README.md").write_text(readme_md, encoding="utf-8")
-    (tdir / "environment" / "Dockerfile").write_text(DOCKERFILE_TEMPLATE, encoding="utf-8")
-    (tdir / "environment" / "baseline.py").write_text(sample_baseline_py, encoding="utf-8")
-    (tdir / "environment" / "public_cases.py").write_text(render_public_cases_py(sample_task_py), encoding="utf-8")
-    (tdir / "tests" / "task.py").write_text(sample_task_py, encoding="utf-8")
-    (tdir / "tests" / "baseline_ref.py").write_text(sample_baseline_py, encoding="utf-8")
-    (tdir / "tests" / "evaluate.py").write_text(CONTAINER_EVALUATE_PY, encoding="utf-8")
-    (tdir / "tests" / "test.sh").write_text(render_test_sh(pid), encoding="utf-8")
-    (tdir / "tests" / "test.sh").chmod(0o755)
-    (tdir / "solution" / "solve.sh").write_text(render_solve_sh(has_oracle_solution=False), encoding="utf-8")
-    (tdir / "solution" / "solve.sh").chmod(0o755)
+    if stack == "cpp17":
+        cpp_instr = instruction_md.replace("/app/baseline.py", "/app/baseline.cpp").replace("/app/solution.py", "/app/solution.cpp")
+        cpp_task_py = (
+            sample_task_py
+            + "\n\ndef encode_input(inp):\n    return b''\n\n\ndef decode_output(inp, raw):\n    return None\n"
+        )
+        cpp_base = "// Proposer's initial 1.00x -O3 C++17 baseline (`environment/baseline.cpp`).\nint main() { /* TODO */ return 0; }\n"
+        (tdir / "instruction.md").write_text(cpp_instr, encoding="utf-8")
+        (tdir / "environment" / "Dockerfile").write_text(CPP17_DOCKERFILE_TEMPLATE, encoding="utf-8")
+        (tdir / "environment" / "baseline.cpp").write_text(cpp_base, encoding="utf-8")
+        (tdir / "environment" / "public_cases.py").write_text(render_public_cases_cpp17_py(cpp_task_py), encoding="utf-8")
+        (tdir / "tests" / "task.py").write_text(cpp_task_py, encoding="utf-8")
+        (tdir / "tests" / "baseline_ref.cpp").write_text(cpp_base, encoding="utf-8")
+        (tdir / "tests" / "evaluate.py").write_text(CPP17_CONTAINER_EVALUATE_PY, encoding="utf-8")
+        (tdir / "tests" / "test.sh").write_text(render_cpp17_test_sh(pid), encoding="utf-8")
+        (tdir / "tests" / "test.sh").chmod(0o755)
+        (tdir / "solution" / "solve.sh").write_text(render_cpp17_solve_sh(has_oracle_solution=False), encoding="utf-8")
+        (tdir / "solution" / "solve.sh").chmod(0o755)
+    else:
+        (tdir / "instruction.md").write_text(instruction_md, encoding="utf-8")
+        (tdir / "environment" / "Dockerfile").write_text(DOCKERFILE_TEMPLATE, encoding="utf-8")
+        (tdir / "environment" / "baseline.py").write_text(sample_baseline_py, encoding="utf-8")
+        (tdir / "environment" / "public_cases.py").write_text(render_public_cases_py(sample_task_py), encoding="utf-8")
+        (tdir / "tests" / "task.py").write_text(sample_task_py, encoding="utf-8")
+        (tdir / "tests" / "baseline_ref.py").write_text(sample_baseline_py, encoding="utf-8")
+        (tdir / "tests" / "evaluate.py").write_text(CONTAINER_EVALUATE_PY, encoding="utf-8")
+        (tdir / "tests" / "test.sh").write_text(render_test_sh(pid), encoding="utf-8")
+        (tdir / "tests" / "test.sh").chmod(0o755)
+        (tdir / "solution" / "solve.sh").write_text(render_solve_sh(has_oracle_solution=False), encoding="utf-8")
+        (tdir / "solution" / "solve.sh").chmod(0o755)
 
     print(f"Created Harbor task scaffold at tasks/{pid}/")
     print(f"Edit task.toml, instruction.md, README.md, environment/baseline.py, and tests/task.py, then run:")
@@ -310,7 +343,10 @@ def cmd_scores(args: argparse.Namespace) -> int:
         f"Suite: {snap.get('suite_version', 'v0.1')}  |  Active Harbor tasks: {snap['counts']['active']}  |  "
         f"Retired (saturated): {snap['counts']['retired']}  |  Tracks seeded: {snap['counts']['tracks_covered']}/{snap['counts']['tracks_total']}"
     )
-    print("Primary metric: Geomean Speedup (x) over 1.00x baseline  |  Companion: Log Progress (%) toward S* (<=1.00x = 0%)\n")
+    print(
+        "Primary metric: Time Saved (%) = mean(1 - 1/S) over 1.00x gatekeeper baseline (<1.05x or invalid = 0%)  |  "
+        "Solved>=2x: binary pass rate  |  Geomean (x)\n"
+    )
 
     blind_m = boards.get("blind_models") or []
     blind_h = boards.get("blind_harnesses") or []
@@ -320,24 +356,27 @@ def cmd_scores(args: argparse.Namespace) -> int:
         for idx, r in enumerate(blind_m, start=1):
             label = r.get("model_tier") or r["model"]
             print(
-                f"  {idx:2d}. {label:32s}  geomean={r['geomean_speedup']:6.2f}x  "
-                f"log_progress={r['limit_proximity_pct']:5.1f}%  peak={r['peak_speedup']:6.2f}x  "
-                f"limits_held={r['limits_held']}  tasks={r['tasks_accelerated']}/{r['tasks_total']}"
+                f"  {idx:2d}. {label:32s}  saved={r['time_saved_pct']:5.1f}%  "
+                f"solved@2x={r['solved_at_2x']:2d}/{r['tasks_total']} ({r['solved_at_2x_pct']:5.1f}%)  "
+                f"geomean={r['geomean_speedup']:6.2f}x  peak={r['peak_speedup']:6.2f}x  "
+                f"records={r['limits_held']}  valid={r['tasks_valid']}/{r['tasks_total']}"
             )
         print("\nControlled Blind Evaluation — Agent Harnesses Leaderboard")
         for idx, r in enumerate(blind_h, start=1):
             cfgs = ", ".join(r.get("configurations") or ())
             suffix = f"  [{cfgs}]" if cfgs else ""
             print(
-                f"  {idx:2d}. {r['harness']:24s}  geomean={r['geomean_speedup']:6.2f}x  "
-                f"log_progress={r['limit_proximity_pct']:5.1f}%  peak={r['peak_speedup']:6.2f}x  "
-                f"limits_held={r['limits_held']}  tasks={r['tasks_accelerated']}/{r['tasks_total']}{suffix}"
+                f"  {idx:2d}. {r['harness']:24s}  saved={r['time_saved_pct']:5.1f}%  "
+                f"solved@2x={r['solved_at_2x']:2d}/{r['tasks_total']} ({r['solved_at_2x_pct']:5.1f}%)  "
+                f"geomean={r['geomean_speedup']:6.2f}x  peak={r['peak_speedup']:6.2f}x  "
+                f"records={r['limits_held']}{suffix}"
             )
         print("\nControlled Blind Evaluation — Model x Harness Pairs")
         for idx, r in enumerate(blind_p, start=1):
             print(
-                f"  {idx:2d}. {r['pair']:44s}  geomean={r['geomean_speedup']:6.2f}x  "
-                f"log_progress={r['limit_proximity_pct']:5.1f}%  peak={r['peak_speedup']:6.2f}x  limits_held={r['limits_held']}"
+                f"  {idx:2d}. {r['pair']:44s}  saved={r['time_saved_pct']:5.1f}%  "
+                f"solved@2x={r['solved_at_2x']:2d}/{r['tasks_total']}  "
+                f"geomean={r['geomean_speedup']:6.2f}x  peak={r['peak_speedup']:6.2f}x  records={r['limits_held']}"
             )
         print("")
 
@@ -345,9 +384,10 @@ def cmd_scores(args: argparse.Namespace) -> int:
     for idx, r in enumerate(boards["models"], start=1):
         label = r.get("model_tier") or r["model"]
         print(
-            f"  {idx:2d}. {label:32s}  geomean={r['geomean_speedup']:6.2f}x  "
-            f"log_progress={r['limit_proximity_pct']:5.1f}%  peak={r['peak_speedup']:6.2f}x  "
-            f"limits_held={r['limits_held']}  tasks={r['tasks_accelerated']}/{r['tasks_total']}"
+            f"  {idx:2d}. {label:32s}  saved={r['time_saved_pct']:5.1f}%  "
+            f"solved@2x={r['solved_at_2x']:2d}/{r['tasks_total']} ({r['solved_at_2x_pct']:5.1f}%)  "
+            f"geomean={r['geomean_speedup']:6.2f}x  peak={r['peak_speedup']:6.2f}x  "
+            f"records={r['limits_held']}  valid={r['tasks_valid']}/{r['tasks_total']}"
         )
 
     print("\nAgent Harnesses Leaderboard")
@@ -355,16 +395,18 @@ def cmd_scores(args: argparse.Namespace) -> int:
         cfgs = ", ".join(r.get("configurations") or ())
         suffix = f"  [{cfgs}]" if cfgs else ""
         print(
-            f"  {idx:2d}. {r['harness']:24s}  geomean={r['geomean_speedup']:6.2f}x  "
-            f"log_progress={r['limit_proximity_pct']:5.1f}%  peak={r['peak_speedup']:6.2f}x  "
-            f"limits_held={r['limits_held']}  tasks={r['tasks_accelerated']}/{r['tasks_total']}{suffix}"
+            f"  {idx:2d}. {r['harness']:24s}  saved={r['time_saved_pct']:5.1f}%  "
+            f"solved@2x={r['solved_at_2x']:2d}/{r['tasks_total']} ({r['solved_at_2x_pct']:5.1f}%)  "
+            f"geomean={r['geomean_speedup']:6.2f}x  peak={r['peak_speedup']:6.2f}x  "
+            f"records={r['limits_held']}{suffix}"
         )
 
     print("\nModel x Harness Pairs (by reasoning effort)")
     for idx, r in enumerate(boards["pairs"], start=1):
         print(
-            f"  {idx:2d}. {r['pair']:44s}  geomean={r['geomean_speedup']:6.2f}x  "
-            f"log_progress={r['limit_proximity_pct']:5.1f}%  peak={r['peak_speedup']:6.2f}x  limits_held={r['limits_held']}"
+            f"  {idx:2d}. {r['pair']:44s}  saved={r['time_saved_pct']:5.1f}%  "
+            f"solved@2x={r['solved_at_2x']:2d}/{r['tasks_total']}  "
+            f"geomean={r['geomean_speedup']:6.2f}x  peak={r['peak_speedup']:6.2f}x  records={r['limits_held']}"
         )
 
     print("\nContributors (Task Proposers)")
@@ -625,6 +667,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_new.add_argument("task_id", help="Lowercase kebab-case task slug")
     p_new.add_argument("--track", required=True, choices=sorted(DEFAULT_TRACKS), help="Domain track")
     p_new.add_argument("--certificate", required=True, choices=sorted(CERTIFICATE_TYPES), help="Certificate class")
+    p_new.add_argument("--stack", default="python", choices=("python", "cpp17"), help="Single-CPU stack (python or locked -O3 cpp17)")
+    p_new.add_argument("--provenance", default="", help="Published paper DOI/arXiv or upstream library source")
     p_new.add_argument("--proposer", default="@jweihe", help="Proposer GitHub handle (e.g. @handle)")
     p_new.set_defaults(func=cmd_new)
 

@@ -34,8 +34,8 @@ jobs:
       - name: Smoke-test Harbor verifier contract (reward.txt & reward.json)
         run: |
           TMP_DIR="$(mktemp -d)"
-          EAB_SOLUTION_PATH="$TMP_DIR/solution.py" bash tasks/certified-asymmetric-uot/solution/solve.sh
-          HARBOR_VERIFIER_LOG_DIR="$TMP_DIR/logs" EAB_SOLUTION_PATH="$TMP_DIR/solution.py" bash tasks/certified-asymmetric-uot/tests/test.sh
+          TASK_DIR="tasks/certified-asymmetric-uot"
+          HARBOR_VERIFIER_LOG_DIR="$TMP_DIR/logs" EAB_SOLUTION_PATH="$PWD/$TASK_DIR/environment/baseline.py" bash "$TASK_DIR/tests/test.sh"
           test -s "$TMP_DIR/logs/reward.txt"
           test -s "$TMP_DIR/logs/reward.json"
           rm -rf "$TMP_DIR"

@@ -2,6 +2,14 @@
 
 ## Problem Background
 
+Andersen, Dahl and Vandenberghe, [Logarithmic barriers for sparse matrix
+cones](https://arxiv.org/abs/1203.2742), Section 4.1, Eq. (22) and
+Algorithm 4.1, compute the projected inverse needed for the gradient of
+the negative log determinant. Here the sign is reversed. A block tree is
+a chordal pattern: each adjacent pair of triples forms a clique. We add
+low-rank observations and request their derivatives as well. The observation
+model and synthetic test distributions are specific to this benchmark.
+
 Consider a vector-valued field with three coordinates per vertex. Local
 quadratic energies couple adjacent vertices of a tree in different coordinate
 frames. A set of aggregate observations adds a dense term to the precision
@@ -45,21 +53,28 @@ reference output. Numerical bounds are specified in `instruction.md`.
 
 ## Baseline & Algorithmic Headroom
 
-The reference first orients the tree, then eliminates its three-coordinate
-vertices in child-before-parent order. Each Schur update touches just one
-parent, with all observation columns processed together. A reverse sweep
-recovers only the requested inverse blocks and the response to the
-observations. A single Cholesky factorization of the small observation
-system supplies the Woodbury correction and the determinant adjustment.
-For fixed vertex block size, the work is `O(n r² + r³)` and storage is
-`O(n r + r²)`; neither the full precision nor its dense inverse is formed.
+The baseline roots the tree once. Each round eliminates all leaves and
+an independent set of one-child vertices, batching the 3-by-3 pivots and
+all observation columns. A removed one-child vertex leaves a shortcut
+between its two neighbors. The reverse sweep uses the covariance on this
+shortcut to recover both original edge blocks and the vertex variance.
+Finally, two triangular solves reuse one small Cholesky factor for the
+low-rank update. For fixed
+block size, the update costs O(n r^2 + r^3), with O(n r + r^2) storage.
 
-The remaining bottleneck is the dependency schedule. Independent leaves
-can be processed in batches, but a long spine limits the benefit of
-level-by-level traversal. Eliminating independent degree-two vertices
-between successive branch points can shorten the critical path, provided
-the reverse traversal reconstructs the original edge blocks, including
-their orientations. Branching and long-spine trees have separate timing
-gates. Both families vary edge orientations, node labels and input order;
-the out-of-distribution regime grows both dimension and observation count
-and weakens the anchors.
+The schedule draws on Miller and Reif, [Parallel Tree Contraction](https://doi.org/10.1109/SFCS.1985.43)
+(1985). On one CPU thread, contraction reduces interpreter dispatches.
+The baseline still allocates an n-entry degree table each round and
+scatters even unique-parent updates. Compacting the active frontier,
+reducing sibling contributions by parent and fusing small-block operations
+target these costs without changing the dense observation algebra.
+
+Branching and long-spine trees are timed separately. Each has three
+progressive public scales and three larger holdout scales with weaker
+anchors and more observation columns. Labels, edge order and orientations
+vary independently. The two-node example in instruction.md is also
+available through worked_sample() in tests/task.py.
+
+Original proposal: @2018cx with Dot (GPT-6.3 Astra, persistent).
+Revision: @2018cx with Codex (GPT-6.3 Astra, medium).
+Local screening: DeepSeek V4.1 Flash and GPT-6.2 Sol (high).

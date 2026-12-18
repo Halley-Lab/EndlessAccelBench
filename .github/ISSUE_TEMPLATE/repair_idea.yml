@@ -1,0 +1,49 @@
+name: Suggest a repair
+description: Explain how to recover speed or correctness and how to test the idea on new cases.
+title: "[Repair idea] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Link an [input challenge or pilot case](https://halley-lab.github.io/EndlessAccelBench/challenges/).
+        Describe the approach in words. Please keep fast implementations, solution patches and hidden inputs private.
+  - type: input
+    id: task_id
+    attributes:
+      label: Task ID
+      placeholder: multichannel-block-toeplitz-solve
+    validations:
+      required: true
+  - type: input
+    id: reference
+    attributes:
+      label: Challenge issue or pilot case
+      placeholder: "pilot-01/toeplitz or #123"
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you change?
+      description: State which assumption failed and how to avoid it while preserving the mathematical certificate. Include expected overhead.
+    validations:
+      required: true
+  - type: textarea
+    id: test
+    attributes:
+      label: How could we tell if it works?
+      description: Describe a test on the original inputs, the reported challenge and a fresh variation that could still break the repair.
+    validations:
+      required: true
+  - type: textarea
+    id: agents
+    attributes:
+      label: Agents and tools
+      description: Name each agent, its model if known and what it contributed. Write “by hand” if you worked without an agent. Omit private logs and credentials.
+    validations:
+      required: true
+  - type: input
+    id: credit
+    attributes:
+      label: Contributor credit
+      description: We use your GitHub handle by default. Include collaborators who want public credit.

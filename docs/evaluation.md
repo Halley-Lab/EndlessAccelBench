@@ -1,21 +1,21 @@
 # Evaluating models and agent harnesses
 
-You can evaluate a full coding agent in Harbor (`1 CPU` Docker container) or test a model directly through the minimal scaffold. Both routes time the candidate against the locked `1.00×` `baseline.py` on one CPU thread.
+You can evaluate a full coding agent in Harbor (`1 CPU` Docker container) or test a model directly through the minimal scaffold. Both routes time candidate code on a single CPU thread against each task's `1.00×` baseline (`baseline.py` or `baseline.cpp`).
 
 ## 1. How scoring works
 
-- **Raw speedup (×)** — How many times faster `solution.py` runs than `baseline.py` (median ratio across paired interleaved A/B trials on out-of-distribution hidden holdout inputs, with cyclic GC isolated between batches and interquartile dispersion `iqr_speedup` recorded). For tasks with multiple size/regime groups, the slowest group median counts so solvers cannot game only easy inputs. Failed math checks (or unseen randomized OOD canary failures) score `0.00×`.
-- **Avg speedup (×, primary rank)** — Geometric mean of `max(1.00, speedup)` across all verified tasks in the active suite (`Suite v0.4`). Because geometric mean depends only on paired baseline-vs-solution ratios, model rankings never suffer retroactive rank reversal when `S*` rises.
-- **Current record (S*)** — The fastest verified speedup achieved on that task across saved evaluations and arena submissions (at least `1.00×`).
-- **Log progress to S* (%)** — Average of `100 × max(0, min(1, ln(speedup) / ln(S*)))` across verified tasks. Any attempt at or slower than the baseline (`≤ 1.00×`) strictly earns `0%`; matching `S*` earns `100%`.
+- **Raw speedup (×)** — Median runtime ratio of `baseline.{py,cpp}` to `solution.{py,cpp}` across paired, interleaved A/B trials on unseen out-of-distribution holdout inputs (with garbage collection isolated between batches and interquartile spread `iqr_speedup` recorded). Tasks span progressive input scales (`4–12` cases, typically `6`), weighted toward larger sizes so startup overhead does not mask asymptotic improvements. When a task defines distinct structural regimes in `TIMING_GROUPS`, the effective speedup is the minimum across the pooled median and each regime median. Every public, hidden holdout, and live `os.urandom` canary instance must pass the mathematical certificate (`0.00×` on any failure).
+- **Time saved (%, primary metric)** — Average percentage of baseline CPU runtime eliminated across all verified tasks in the active suite: `100 × (1 − 1 / S)` when verification passes and `S ≥ 1.05×`, and `0.0%` on failed verification, timeout, or sub-threshold runs (`S < 1.05×`). Harbor emits `1 − 1 / S` directly as each trial's `[0, 1)` `reward`. Because routine vectorization and library tweaks are folded into the `1.00×` baseline before release, entry-level models score near `0%`, while `2×` saves `50.0%`, `4×` saves `75.0%`, `5×` saves `80.0%`, and `10×` saves `90.0%`. Each model's score depends only on the fixed `1.00×` baseline—never on other models—and remains bounded against single-task outliers while rewarding arbitrarily large speedups.
+- **Solved ≥2×** — Count and share (`k / N`) of verified tasks that pass verification with at least a `2.0×` speedup over the `1.00×` baseline.
+- **Geomean speedup (×) and Record (S*)** — Geometric mean of `max(1.00, speedup)` across verified tasks, reported alongside the fastest certified speedup `S*` observed on each task.
 
-**Hardware & thinking-effort discipline:**
-- All models in a controlled sweep should be timed on the **same locked single-thread CPU host** (recorded automatically in each report's `environment` metadata) so BLAS/SIMD microarchitecture differences do not skew comparisons.
-- Because higher thinking budgets (`low` → `medium` → `high` → `xhigh` / `max`) spend far more compute and find deeper algorithms, the **Models** and **All-Time Records** boards treat each `(model, reasoning_effort)` configuration as its own row, with a toggle to collapse to the best effort tier per base model.
+**Hardware and reasoning-effort discipline:**
+- All models in a comparison sweep should be timed on the **same single-thread CPU host** (recorded automatically in each report's `environment` metadata) so BLAS and microarchitectural differences do not skew results.
+- Because higher reasoning budgets (`low`, `medium`, `high`, `xhigh`) expend substantially more compute, the **Models** and **All-Time Records** boards list each `(model, reasoning_effort)` configuration separately, with a toggle to show only the best tier per model.
 
 ## 2. Evaluate an agent with Harbor
 
-Export the verified tasks (with reference solutions stripped), run your agent in Harbor, and import the rewards:
+Export the active verified suite (where public `solution/solve.sh` runs the `1.00×` baseline as a certificate **Smoke Oracle** while fast solutions remain off-repo), run an agent in Harbor, and import the job:
 
 ```bash
 eab export --out _export
@@ -30,12 +30,12 @@ eab import-harbor jobs/<timestamp> \
 
 ## 3. Evaluate a model directly (minimal scaffold)
 
-To test a model's raw single-shot or API responses without an external agent harness:
+To evaluate single-shot or API-generated solutions without an interactive agent harness:
 
 ```bash
 eab export --out _export
 
-# Collect {"id": "<task-id>", "code": "def solve(inp): ..."} lines into attempts.jsonl, then grade:
+# Write {"id": "<task-id>", "code": "..."} lines to attempts.jsonl, then grade:
 eab eval attempts.jsonl \
   --release _export \
   --model gpt-6.3-astra \
@@ -44,4 +44,4 @@ eab eval attempts.jsonl \
   --save-run evaluations/minimal-scaffold__gpt-6.3-astra__xhigh.json
 ```
 
-Saved reports under `evaluations/` automatically appear in `eab scores` and `eab site`.
+Reports saved under `evaluations/` are picked up automatically by `eab scores` and `eab site`.

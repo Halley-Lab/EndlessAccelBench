@@ -39,15 +39,29 @@ def _instance(rng, n, rank, group, anchor):
     return {"D": D, "B": B, "edges": edges, "U": U}
 
 
+def worked_sample():
+    eye = np.eye(3)
+    u = np.eye(6, 1)
+    inp = dict(D=np.stack((2*eye, 2*eye)), B=-eye[None],
+               edges=np.array([[0, 1]]), U=u)
+    out = dict(logdet=float(np.log(45)),
+               diag=np.array([np.diag([2/5, 2/3, 2/3]), np.diag([3/5, 2/3, 2/3])]),
+               cross=np.diag([2/5, 2/3, 2/3])[None],
+               response=np.array([[4/5, 0., 0., 2/5, 0., 0.]]).T)
+    return inp, out
+
+
 def generate_group(seed, group, index):
     rng = np.random.default_rng(seed)
-    return _instance(rng, int(rng.integers(810, 1041)), int(rng.integers(5, 11)),
+    size = (900, 2400, 5000)[index % 3]
+    return _instance(rng, int(rng.integers(size, size + 200)), int(rng.integers(5, 11)),
                      group, rng.uniform(0.20, 0.50))
 
 
 def generate_holdout_group(seed, group, index):
     rng = np.random.default_rng(seed)
-    return _instance(rng, int(rng.integers(1380, 1741)), int(rng.integers(13, 23)),
+    size = (6000, 14000, 28000)[index % 3]
+    return _instance(rng, int(rng.integers(size, size + 400)), int(rng.integers(13, 23)),
                      group, rng.uniform(0.05, 0.11))
 
 

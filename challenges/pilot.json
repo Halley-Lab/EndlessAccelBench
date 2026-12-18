@@ -1,0 +1,107 @@
+{
+  "id": "pilot-01",
+  "date": "2026-12-18",
+  "suite": "v0.7",
+  "revision": "0830bda8115860383d959ed2072211a9ebab6c0d",
+  "ranked": false,
+  "trace_order": "Both groups in listed order at each size, from small to medium to large.",
+  "method": "One run per condition on fresh seeds after fixing both repairs. Seven interleaved rounds on one CPU thread. Each speedup is the minimum of the pooled and two within-group medians relative to the baseline on the same inputs.",
+  "environment": "macOS arm64, Python 3.12.14, NumPy 2.5.5, SciPy 1.18.1",
+  "provenance": "Original solvers recovered from gpt-6.3-astra session records. Historical source hashes were unavailable. The same investigator designed the challenges and repairs after inspecting the solvers.",
+  "cases": [
+    {
+      "id": "toeplitz",
+      "task": "multichannel-block-toeplitz-solve",
+      "name": "Block Toeplitz systems",
+      "question": "Can a small change in covariance erase a 38× speedup?",
+      "next": "Can a solver stay fast on four sources without slowing down on one?",
+      "diagnostic": "Final solve method",
+      "groups": ["Broadband", "Resonant"],
+      "conditions": {
+        "single": {
+          "label": "One source",
+          "certified_per_solver": 6,
+          "original": {"speedup": 37.716, "trace": ["Order 4", "Order 4", "Order 4", "Order 4", "Order 4", "Order 4"]},
+          "repair": {"speedup": 36.818, "trace": ["Order 4", "Order 4", "Order 4", "Order 4", "Order 4", "Order 4"]}
+        },
+        "three": {
+          "label": "Three sources",
+          "certified_per_solver": 6,
+          "original": {"speedup": 0.289, "trace": ["Dense", "Dense", "Dense", "Dense", "Dense", "Dense"]},
+          "repair": {"speedup": 12.489, "trace": ["Order 8", "Order 8", "Order 8", "Order 8", "Order 8", "Order 8"]}
+        },
+        "four": {
+          "label": "Four sources",
+          "certified_per_solver": 6,
+          "original": {"speedup": 0.250, "trace": ["Dense", "Dense", "Dense", "Dense", "Dense", "Dense"]},
+          "repair": {"speedup": 1.296, "trace": ["Order 8", "PCG", "PCG", "Order 8", "Order 8", "PCG"]}
+        }
+      },
+      "steps": [
+        {
+          "label": "Start", "input": "single", "solver": "original",
+          "title": "A short pattern makes the solve fast",
+          "text": "The solver checks whether the covariance sequence follows a fourth-order recurrence. On all six original inputs, that pattern lets it solve the system without building the full matrix."
+        },
+        {
+          "label": "Challenge", "input": "three", "solver": "original",
+          "title": "Two extra sources break the pattern",
+          "text": "Keep 99% of the original weight and give two independent sources 0.5% each. The matrix stays positive definite and block Toeplitz. With the same sizes and right-hand sides, all six solves now fall back to dense factorization and the solver loses its speed advantage."
+        },
+        {
+          "label": "Repair", "input": "three", "solver": "repair",
+          "title": "A longer recurrence works on all six",
+          "text": "The revised solver tries an eighth-order recurrence when the shorter one fails. It can now skip dense factorization on every three-source input. On the original inputs it still uses the shorter recurrence."
+        },
+        {
+          "label": "New input", "input": "four", "solver": "repair",
+          "title": "One more source exposes the limit",
+          "text": "Keep the original weight at 99% and split the remaining 1% equally among three other sources. The same repair now needs an iterative fallback, preconditioned conjugate gradients (PCG), on three of the six inputs."
+        }
+      ]
+    },
+    {
+      "id": "eit",
+      "task": "eit-adjoint-tomography",
+      "name": "Electrical impedance tomography",
+      "question": "Can renumbering the same grid erase a speedup?",
+      "next": "Which other ways of numbering the cells make reordering expensive?",
+      "diagnostic": "Matrix half-bandwidth in cells",
+      "groups": ["Moderate contrast", "High contrast"],
+      "conditions": {
+        "grid": {
+          "label": "Grid order",
+          "certified_per_solver": 6,
+          "original": {"speedup": 8.214, "trace": [22, 20, 32, 28, 42, 38]},
+          "repair": {"speedup": 8.290, "trace": [22, 20, 32, 28, 42, 38]}
+        },
+        "red-black": {
+          "label": "Red–black order",
+          "certified_per_solver": 6,
+          "original": {"speedup": 0.835, "trace": [275, 270, 592, 546, 1029, 969]},
+          "repair": {"speedup": 6.935, "trace": [22, 20, 32, 28, 42, 38]}
+        }
+      },
+      "steps": [
+        {
+          "label": "Start", "input": "grid", "solver": "original",
+          "example_grid": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+          "title": "Neighbors have nearby numbers",
+          "text": "The solver reconstructs conductivity from voltage measurements. Numbering cells row by row keeps neighboring cells close in the matrix. The solver can work within a narrow band around the diagonal."
+        },
+        {
+          "label": "Challenge", "input": "red-black", "solver": "original",
+          "example_grid": [1, 9, 2, 10, 11, 3, 12, 4, 5, 13, 6, 14, 15, 7, 16, 8],
+          "title": "Number the grid like a checkerboard",
+          "text": "Number all cells of one color first, then the other. The physics and observations stay fixed, but neighbors can now be 1,029 indices apart. Both solvers still pass verification under the original numbering."
+        },
+        {
+          "label": "Repair", "input": "red-black", "solver": "repair",
+          "example_grid": [16, 15, 13, 10, 14, 12, 9, 6, 11, 8, 5, 3, 7, 4, 2, 1],
+          "title": "Recover locality from connections",
+          "text": "When the band is wide, the revised solver uses reverse Cuthill–McKee ordering to bring neighbors closer. On the largest grid, the half-bandwidth falls from 1,029 to 42. The timing includes the cost of reordering."
+        }
+      ]
+    }
+  ]
+}

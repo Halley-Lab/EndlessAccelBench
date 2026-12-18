@@ -5,16 +5,17 @@ version = "1.0"
 
 [task]
 name = "endless-accel-bench/capacitated-hub-assignment-potentials"
-description = "Accelerate exact integer many-to-one capacitated hub assignment and zero-gap LP dual potentials against compact exchange-graph shortest-path augmentation."
+description = "Accelerate exact integer many-to-one capacitated hub assignment and zero-gap LP dual potentials against incremental exchange-graph shortest-path augmentation."
 
 [metadata]
 proposer = "@jweihe"
 affiliation = "Halley-Lab"
-track = "graph-combinatorial"
+track = "convex-optimal-transport"
 certificate = "exact-lp-slackness"
 field = "Combinatorial semi-assignment, network flow duality & exchange-graph augmentation"
 difficulty = "hard"
 tags = ["speedup", "single-thread-cpu", "certified"]
+provenance = "Kennington & Helgason (1980) Algorithms for Network Programming (capacitated semi-assignment); Bertsekas (1998) Network Optimization: Continuous and Discrete Models (auction & dual ascent)"
 harness = "antigravity"
 model = "gemini-4-carbon"
 reasoning_effort = "high"

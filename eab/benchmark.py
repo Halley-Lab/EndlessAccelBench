@@ -101,6 +101,21 @@ def _geomean(values: Iterable[float]) -> float:
     return math.exp(sum(math.log(v) for v in vals) / len(vals))
 
 
+NOISE_FLOOR_SPEEDUP = 1.05
+SOLVED_THRESHOLD_SPEEDUP = 2.0
+
+
+def time_saved_pct(speedup: float, noise_floor: float = NOISE_FLOOR_SPEEDUP) -> float:
+    """Stationary CPU runtime fraction eliminated over the 1.00x gatekeeper baseline: `100 * (1 - 1/S)` in `[0, 100)`.
+
+    Any failed certificate (`speedup <= 0`) or result inside the single-CPU timing-noise deadzone (`speedup < noise_floor`)
+    strictly scores `0.0%`.
+    """
+    if speedup < noise_floor or speedup <= 1.0:
+        return 0.0
+    return min(100.0, max(0.0, 100.0 * (1.0 - 1.0 / float(speedup))))
+
+
 def log_progress_pct(speedup: float, limit: float) -> float:
     """Multiplicative headroom captured from 1.00x baseline to S* in log-space (0% for <= 1.00x)."""
     if speedup <= 1.0:
@@ -209,6 +224,8 @@ def _build_entity_boards(
     eval_runs: List[Dict[str, Any]],
     *,
     include_arena_records: bool = True,
+    noise_floor: float = NOISE_FLOOR_SPEEDUP,
+    solved_threshold: float = SOLVED_THRESHOLD_SPEEDUP,
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
     """Build separate Models, Harnesses, Model×Harness Pairs, and Solvers leaderboards over active problems."""
     active_ids = [p["id"] for p in active_problems]
@@ -338,9 +355,25 @@ def _build_entity_boards(
             attempted_vals = [pmap[pid] for pid in active_ids if pid in pmap and pmap[pid] > 0]
             if not attempted_vals:
                 continue
-            # Unattempted or regressed tasks default to `1.0x` (the proposer's baseline) for overall benchmark geomean,
-            # and `0%` in log-progress toward S* (no free credit for <= 1.00x).
+            # Unattempted or regressed tasks default to `1.0x` for raw geomean speedup,
+            # and strictly `0.0%` in stationary `time_saved_pct` (`100 * (1 - 1/S)`, gated at `noise_floor`).
             full_speedups = [max(1.0, pmap.get(pid, 1.0)) for pid in active_ids]
+            saved_per_task = [
+                time_saved_pct(pmap[pid], noise_floor) if pid in pmap else 0.0
+                for pid in active_ids
+            ]
+            attempted_saved = [
+                time_saved_pct(pmap[pid], noise_floor)
+                for pid in active_ids
+                if pid in pmap
+            ]
+            solved_2x = sum(
+                1 for pid in active_ids
+                if pid in pmap and pmap[pid] >= solved_threshold
+            )
+            solved_2x_pct = round(100.0 * solved_2x / max(1, n_active), 1)
+            valid_cnt = sum(1 for pid in active_ids if pid in pmap and pmap[pid] > 0.0)
+            accel_cnt = sum(1 for pid in active_ids if pid in pmap and pmap[pid] >= noise_floor)
             proximities = [
                 log_progress_pct(pmap[pid], best_by_pid[pid]) if pid in pmap else 0.0
                 for pid in active_ids
@@ -354,10 +387,17 @@ def _build_entity_boards(
                 1 for pid in active_ids
                 if pid in pmap and best_by_pid[pid] > 1.0 and pmap[pid] >= best_by_pid[pid] - 1e-6
             )
+            ts_pct = round(sum(saved_per_task) / max(1, n_active), 1)
+            att_ts_pct = round(sum(attempted_saved) / max(1, len(attempted_saved)), 1)
             log_prog = round(sum(proximities) / max(1, n_active), 1)
             att_prog = round(sum(attempted_proximities) / max(1, len(attempted_proximities)), 1)
             entry: Dict[str, Any] = {
-                "tasks_accelerated": sum(1 for v in pmap.values() if v > 1.0),
+                "time_saved_pct": ts_pct,
+                "attempted_time_saved_pct": att_ts_pct,
+                "solved_at_2x": solved_2x,
+                "solved_at_2x_pct": solved_2x_pct,
+                "tasks_valid": valid_cnt,
+                "tasks_accelerated": accel_cnt,
                 "tasks_total": n_active,
                 "geomean_speedup": round(_geomean(full_speedups), 3),
                 "attempted_geomean_speedup": round(_geomean(attempted_vals), 3),
@@ -405,8 +445,9 @@ def _build_entity_boards(
 
         rows.sort(
             key=lambda r: (
+                -r["time_saved_pct"],
+                -r["solved_at_2x"],
                 -r["geomean_speedup"],
-                -r["limit_proximity_pct"],
                 -r["limits_held"],
                 -r["peak_speedup"],
                 -r.get("effort_rank", 0),
@@ -436,6 +477,11 @@ def _build_entity_boards(
             m_key = (p_row["model"], p_row["reasoning_effort"])
             if m_key not in best_cfg_by_model:
                 best_cfg_by_model[m_key] = {
+                    "time_saved_pct": p_row["time_saved_pct"],
+                    "attempted_time_saved_pct": p_row["attempted_time_saved_pct"],
+                    "solved_at_2x": p_row["solved_at_2x"],
+                    "solved_at_2x_pct": p_row["solved_at_2x_pct"],
+                    "tasks_valid": p_row["tasks_valid"],
                     "tasks_accelerated": p_row["tasks_accelerated"],
                     "tasks_total": p_row["tasks_total"],
                     "geomean_speedup": p_row["geomean_speedup"],
@@ -458,8 +504,9 @@ def _build_entity_boards(
         models_board = list(best_cfg_by_model.values()) + _summarize_board(unpaired_models, "model")
         models_board.sort(
             key=lambda r: (
+                -r["time_saved_pct"],
+                -r["solved_at_2x"],
                 -r["geomean_speedup"],
-                -r["limit_proximity_pct"],
                 -r["limits_held"],
                 -r["peak_speedup"],
                 -r.get("effort_rank", 0),
@@ -480,6 +527,11 @@ def _build_entity_boards(
         h = p_row["harness"]
         if h not in best_cfg_by_harness:
             best_cfg_by_harness[h] = {
+                "time_saved_pct": p_row["time_saved_pct"],
+                "attempted_time_saved_pct": p_row["attempted_time_saved_pct"],
+                "solved_at_2x": p_row["solved_at_2x"],
+                "solved_at_2x_pct": p_row["solved_at_2x_pct"],
+                "tasks_valid": p_row["tasks_valid"],
                 "tasks_accelerated": p_row["tasks_accelerated"],
                 "tasks_total": p_row["tasks_total"],
                 "geomean_speedup": p_row["geomean_speedup"],
@@ -498,8 +550,9 @@ def _build_entity_boards(
     harnesses_board = list(best_cfg_by_harness.values()) + _summarize_board(opaque_map, "harness")
     harnesses_board.sort(
         key=lambda r: (
+            -r["time_saved_pct"],
+            -r["solved_at_2x"],
             -r["geomean_speedup"],
-            -r["limit_proximity_pct"],
             -r["limits_held"],
             -r["peak_speedup"],
         )
@@ -674,6 +727,8 @@ def load_benchmark_snapshot(repo_root: Path) -> Dict[str, Any]:
             "id": rec.id,
             "dir": f"tasks/{rec.id}",
             "harbor_format": True,
+            "stack": rec.stack,
+            "provenance": rec.provenance,
             "title": rec.title,
             "description": rec.description,
             "statement": rec.readme_body,
@@ -747,11 +802,23 @@ def load_benchmark_snapshot(repo_root: Path) -> Dict[str, Any]:
     staging_problems = [p for p in problems if p["status"] == "staging"]
     retired_problems = [p for p in problems if p["status"] == "retired"]
 
+    scoring_cfg = cfg.get("scoring", {})
+    noise_floor = float(scoring_cfg.get("noise_floor_speedup", NOISE_FLOOR_SPEEDUP))
+    solved_thresh = float(scoring_cfg.get("solved_threshold_speedup", SOLVED_THRESHOLD_SPEEDUP))
+
     models_board, harnesses_board, pairs_board, solvers_board = _build_entity_boards(
-        active_problems, eval_runs, include_arena_records=True
+        active_problems,
+        eval_runs,
+        include_arena_records=True,
+        noise_floor=noise_floor,
+        solved_threshold=solved_thresh,
     )
     blind_models, blind_harnesses, blind_pairs, _ = _build_entity_boards(
-        active_problems, eval_runs, include_arena_records=False
+        active_problems,
+        eval_runs,
+        include_arena_records=False,
+        noise_floor=noise_floor,
+        solved_threshold=solved_thresh,
     )
 
     proposers_board = [
@@ -786,6 +853,7 @@ def load_benchmark_snapshot(repo_root: Path) -> Dict[str, Any]:
     # Compute quantitative saturation diagnostics per active problem against `cfg["retirement_policy"]`
     ret_pol = cfg.get("retirement_policy", {})
     min_fams = int(ret_pol.get("min_model_families", 3))
+    min_ts = float(ret_pol.get("min_time_saved_pct", 85.0))
     min_prog = float(ret_pol.get("min_log_progress_pct", 85.0))
     task_ceilings: Dict[str, float] = {p["id"]: max(1.0, float(p["best_known_speedup"])) for p in active_problems}
     for run in eval_runs:
@@ -798,12 +866,16 @@ def load_benchmark_snapshot(repo_root: Path) -> Dict[str, Any]:
         near_fams = {
             _model_family(r["model"])
             for r in models_board
-            if pid in r["per_problem"] and log_progress_pct(r["per_problem"][pid], ceil) >= min_prog
+            if pid in r["per_problem"] and (
+                time_saved_pct(r["per_problem"][pid], noise_floor) >= min_ts
+                or log_progress_pct(r["per_problem"][pid], ceil) >= min_prog
+            )
         }
         near_fams.discard("")
         p["saturation"] = {
             "families_near_limit": sorted(near_fams),
             "families_count": len(near_fams),
+            "threshold_time_saved_pct": min_ts,
             "threshold_log_progress_pct": min_prog,
             "eligible_by_family_breadth": len(near_fams) >= min_fams,
         }
@@ -812,6 +884,7 @@ def load_benchmark_snapshot(repo_root: Path) -> Dict[str, Any]:
         "attribution_schema": ATTRIBUTION_SCHEMA,
         "benchmark": PROJECT_NAME,
         "suite_version": cfg.get("suite_version", "v0.1"),
+        "scoring": scoring_cfg,
         "retirement_policy": ret_pol,
         "subtitle": PROJECT_SUBTITLE,
         "title": PROJECT_TITLE,

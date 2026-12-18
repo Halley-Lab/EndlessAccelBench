@@ -1,26 +1,29 @@
 # Task lifecycle, suite versions, and retirement
 
-EndlessAccelBench combines **Endless dynamic rotation** with **versioned suite snapshots (`Suite v0.1`, `v0.2`, ...)** so historical model evaluations stay comparable when tasks rotate. All admission, promotion, and retirement rulings live in `maintainers/lifecycle.json`.
+Each suite version identifies the tasks and baselines used for a published leaderboard. The [changelog](https://github.com/Halley-Lab/EndlessAccelBench/blob/main/CHANGELOG.md) documents each release, and `maintainers/lifecycle.json` records individual task decisions.
 
-## Staging pool
+## Staging and baseline calibration
 
-A merged task without a maintainer ruling enters **Staging**. Reviewers run the eight adversarial certificate probes (`eab redteam`), verify that out-of-distribution `generate_holdout` instances block fixed-step or fixed-shape overfitting, and calibrate baseline timing. Use `eab ls --staging` to inspect the queue.
+Newly merged tasks enter **Staging** prior to leaderboard admission. During Staging review, maintainers run the eight adversarial certificate probes (`eab redteam`), check `worked_sample()` and out-of-distribution `generate_holdout` scaling, and execute blind runs with both the baseline screening model (`deepseek-v4.1-flash`) and frontier agents:
+- Any routine vectorization or library speedup (`> 1.15×`) found by `deepseek-v4.1-flash` is folded into the official `1.00×` baseline before promotion.
+- Tasks that are already saturated on initial blind evaluation (`≥ 3` model families achieving `≥ 85%` Time Saved) are not promoted to `Verified`.
+- **Reference Oracles (`Empirical Oracle` or `Theoretical Oracle`)**: Every task promoted to **Verified** has confirmed single-CPU headroom above `1.00×`—either an off-repo **Empirical Oracle** from blind calibration (or an optional private proposer solver, while public `solution/solve.sh` runs the `1.00×` baseline as a **Smoke Oracle**), or, for difficult tasks where all current frontier models score `0%`, a **Theoretical Oracle** in `README.md` (`## Baseline & Algorithmic Headroom`) documenting known asymptotic or structural headroom beyond an irreducible BLAS floor. Use `eab ls --staging` to inspect candidate tasks.
 
-## Verified benchmark (`Suite v0.4`)
+## Verified suite
 
-Maintainers use `eab verify` to admit a calibrated task and assign Tier 1, 2, or 3. Verified tasks have status `active`. Only active tasks count toward current rankings and appear in the default `eab export` release. When the active task set or baseline calibration changes, `suite_version` in `eab.json` advances (`v0.1` → `v0.2` → `v0.3` → `v0.4`) and prior suite evaluations are preserved in `evaluations/archive_<version>/` so saved reports always record which exact task suite and hardware host they were scored on.
+Maintainers run `eab verify` to promote a calibrated task and assign its difficulty tier (`tier-1`, `tier-2`, or `tier-3`). Only active Verified tasks count toward `Time Saved (%)` and `Solved ≥2×` standings and appear in default `eab export` releases. Whenever the active task set or baseline calibration changes, `suite_version` in `eab.json` increments and earlier evaluation files move to `evaluations/archive_<version>/`, preserving exact suite and host provenance.
 
-## Quantitative saturation retirement
+## Saturation retirement
 
-Rather than retiring tasks subjectively, `eab.json` codifies an auditable retirement rule (`retirement_policy`): a task becomes eligible for retirement once **at least 3 distinct model families** reach **≥ 85% log-scale progress toward S*** and **60 days** pass with no new submission improving `S*` by **≥ 1.10×**. Retired tasks remain preserved in the archive (`eab ls --retired` / `eab export --include-retired --out _archive`).
+`eab.json` defines an explicit, auditable retirement rule (`retirement_policy`): an active task becomes eligible for retirement once **at least 3 distinct model families** eliminate **85% or more of baseline runtime (`Time Saved ≥ 85%`, equivalent to `≥ 6.67×`)** and **60 days** elapse without any submission improving `S*` by at least **`1.10×`**. Retired tasks remain accessible in the repository archive (`eab ls --retired` and `eab export --include-retired --out _archive`).
 
 ```bash
 eab retire <task-id> \
   --reviewer @jweihe \
-  --reason "Saturated near the single-thread BLAS floor (>=3 model families >=85% log-progress, 60d plateau)." \
+  --reason "Saturated across >=3 model families (>=85% Time Saved, 60-day plateau)." \
   --superseded-by <task-id-v2>
 ```
 
 ## Invalidation
 
-A certificate loophole or baseline defect can invalidate a task. Maintainers use `eab void` to remove it from rankings, exports, and the task explorer.
+If a certificate flaw or baseline defect is discovered after release, maintainers run `eab void` to withdraw the task from active rankings, exports, and the task explorer.

@@ -65,6 +65,8 @@ class ProblemRecord:
     time_limit_s: float
     timing_groups: Tuple[str, ...] = ()
     supersedes: str = ""
+    stack: str = "python"
+    provenance: str = ""
     toml_data: Dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -77,6 +79,8 @@ class ProblemRecord:
 
     @property
     def solution_path(self) -> Path:
+        if self.stack == "cpp17":
+            return self.dir / "solution" / "solution.cpp"
         return self.dir / ORACLE_SOLUTION_REL
 
     @property
@@ -113,7 +117,6 @@ def load_problem(
         (instr_path, INSTRUCTION_FILE),
         (readme_path, README_FILE),
         (task_path, TESTS_TASK_REL),
-        (base_path, ENV_BASELINE_REL),
     ):
         if not p.is_file():
             raise FileNotFoundError(f"{pid}: missing required Harbor file `{rel}`.")
@@ -121,6 +124,16 @@ def load_problem(
     toml_data = parse_toml_simple(toml_path.read_text(encoding="utf-8"), f"{pid}/{TASK_TOML_FILE}")
     task_sec = toml_data.get("task") or {}
     meta = toml_data.get("metadata") or {}
+
+    from eab.cpp17 import is_cpp17_task, lint_cpp17_source
+
+    cpp_mode = is_cpp17_task(tdir, toml_data)
+    stack = "cpp17" if cpp_mode else "python"
+    base_rel = "environment/baseline.cpp" if cpp_mode else ENV_BASELINE_REL
+    base_path = tdir / base_rel
+    if not base_path.is_file():
+        raise FileNotFoundError(f"{pid}: missing required Harbor file `{base_rel}`.")
+    provenance = str(meta.get("provenance", "")).strip()
 
     proposer = str(meta.get("proposer", "")).strip()
     check_handle(proposer, "metadata.proposer", f"{pid}/{TASK_TOML_FILE}")
@@ -141,9 +154,17 @@ def load_problem(
 
     timing_groups = parse_timing_groups(task_tree, task_consts, f"{pid}/{TESTS_TASK_REL}")
     req_task = ("generate_group", "verify") if timing_groups else ("generate", "verify")
-    lint_sandbox_ast(task_src, f"{pid}/{TESTS_TASK_REL}", req_task)
-    base_tree = lint_sandbox_ast(base_src, f"{pid}/{ENV_BASELINE_REL}", ("solve",))
-    base_consts = const_map(base_tree)
+    if cpp_mode:
+        top_fns = {n.name for n in task_tree.body if isinstance(n, ast.FunctionDef)}
+        for req_fn in (*req_task, "encode_input", "decode_output"):
+            if req_fn not in top_fns:
+                raise ValueError(f"{pid}/{TESTS_TASK_REL}: missing required function `def {req_fn}(...)`.")
+        lint_cpp17_source(base_src, f"{pid}/{base_rel}")
+        base_consts: Dict[str, Any] = {}
+    else:
+        lint_sandbox_ast(task_src, f"{pid}/{TESTS_TASK_REL}", req_task)
+        base_tree = lint_sandbox_ast(base_src, f"{pid}/{ENV_BASELINE_REL}", ("solve",))
+        base_consts = const_map(base_tree)
 
     tracks = allowed_tracks or DEFAULT_TRACKS
     track = str(meta.get("track") or task_consts.get("TRACK") or "").strip().lower()
@@ -218,6 +239,8 @@ def load_problem(
         time_limit_s=time_limit_s,
         timing_groups=timing_groups,
         supersedes=supersedes,
+        stack=stack,
+        provenance=provenance,
         toml_data=toml_data,
     )
 
@@ -247,15 +270,28 @@ def parse_solution_meta(source: str, label: str, *, strict: bool = False) -> Dic
 
 
 def fingerprint_problem(rec: ProblemRecord) -> str:
-    """Structural AST fingerprint of `tests/task.py` + `environment/baseline.py`."""
+    """Structural AST/source fingerprint of `tests/task.py` + `environment/baseline.{py,cpp}`."""
     parts: List[str] = []
-    for path in (rec.task_path, rec.baseline_path):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        if tree.body and isinstance(tree.body[0], ast.Expr) and isinstance(tree.body[0].value, ast.Constant):
-            tree.body = tree.body[1:]
-        meta_names = ATTRIBUTION_CONSTANTS | {"FORMALIZER", "PROPOSER", "AFFILIATION", "TRACK", "CERTIFICATE"}
-        tree.body = [n for n in tree.body if assigned_name(n) not in meta_names]
-        parts.append(ast.dump(tree, include_attributes=False))
+    meta_names = ATTRIBUTION_CONSTANTS | {"FORMALIZER", "PROPOSER", "AFFILIATION", "TRACK", "CERTIFICATE"}
+    task_tree = ast.parse(rec.task_path.read_text(encoding="utf-8"))
+    if task_tree.body and isinstance(task_tree.body[0], ast.Expr) and isinstance(task_tree.body[0].value, ast.Constant):
+        task_tree.body = task_tree.body[1:]
+    task_tree.body = [n for n in task_tree.body if assigned_name(n) not in meta_names]
+    parts.append(ast.dump(task_tree, include_attributes=False))
+
+    if rec.stack == "cpp17":
+        cpp_clean = "\n".join(
+            ln.strip()
+            for ln in rec.baseline_path.read_text(encoding="utf-8").splitlines()
+            if ln.strip() and not ln.strip().startswith("//")
+        )
+        parts.append("cpp17:" + hashlib.sha256(cpp_clean.encode("utf-8")).hexdigest())
+    else:
+        base_tree = ast.parse(rec.baseline_path.read_text(encoding="utf-8"))
+        if base_tree.body and isinstance(base_tree.body[0], ast.Expr) and isinstance(base_tree.body[0].value, ast.Constant):
+            base_tree.body = base_tree.body[1:]
+        base_tree.body = [n for n in base_tree.body if assigned_name(n) not in meta_names]
+        parts.append(ast.dump(base_tree, include_attributes=False))
     return hashlib.sha256("\n---\n".join(parts).encode("utf-8")).hexdigest()[:24]
 
 
@@ -269,11 +305,12 @@ def validate_problem(
 ) -> Dict[str, Any]:
     task_src = rec.task_text
     base_src = rec.baseline_text
+    base_rel = rec.baseline_path.relative_to(rec.dir).as_posix()
     for fname, content in (
         (INSTRUCTION_FILE, rec.instruction),
         (README_FILE, rec.readme_body),
         (TESTS_TASK_REL, task_src),
-        (ENV_BASELINE_REL, base_src),
+        (base_rel, base_src),
     ):
         if "TODO" in content:
             raise ValueError(f"{rec.id}/{fname}: remove TODO placeholders before submitting.")
@@ -285,28 +322,31 @@ def validate_problem(
     task_tree = ast.parse(task_src, filename=f"{rec.id}/{TESTS_TASK_REL}")
     if any(assigned_name(n) == "TARGET" for n in task_tree.body):
         raise ValueError(
-            f"{rec.id}/{TESTS_TASK_REL}: do not declare `TARGET`; EndlessAccelBench measures raw speedup over `baseline.py`."
+            f"{rec.id}/{TESTS_TASK_REL}: do not declare `TARGET`; EndlessAccelBench measures raw speedup over baseline."
         )
     if not run_bench:
-        return {"problem_id": rec.id, "track": rec.track, "certificate": rec.certificate, "static_only": True}
+        return {"problem_id": rec.id, "stack": rec.stack, "track": rec.track, "certificate": rec.certificate, "static_only": True}
 
-    timeout_s = max(25.0, rec.time_limit_s * 3.0 + 10.0)
+    timeout_s = max(35.0 if rec.stack == "cpp17" else 25.0, rec.time_limit_s * 3.0 + 15.0)
+    payload = {
+        "action": "validate",
+        "problem_id": rec.id,
+        "cases": rec.cases,
+        "rounds": rec.rounds,
+        "timing_groups": rec.timing_groups,
+        "time_limit_s": rec.time_limit_s,
+        "task_src": task_src,
+        "base_src": base_src,
+        "min_baseline_batch_s": min_baseline_batch_s,
+        "allow_fast_baseline": allow_fast_baseline,
+    }
     try:
-        res = run_isolated(
-            {
-                "action": "validate",
-                "problem_id": rec.id,
-                "cases": rec.cases,
-                "rounds": rec.rounds,
-                "timing_groups": rec.timing_groups,
-                "time_limit_s": rec.time_limit_s,
-                "task_src": task_src,
-                "base_src": base_src,
-                "min_baseline_batch_s": min_baseline_batch_s,
-                "allow_fast_baseline": allow_fast_baseline,
-            },
-            timeout_s=timeout_s,
-        )
+        if rec.stack == "cpp17":
+            from eab.cpp17 import run_cpp17_isolated
+
+            res = run_cpp17_isolated(payload, timeout_s=timeout_s)
+        else:
+            res = run_isolated(payload, timeout_s=timeout_s)
     except Exception as exc:
         if allow_missing_science:
             import importlib.util
@@ -316,6 +356,7 @@ def validate_problem(
                 if f"No module named '{mod}'" in msg and importlib.util.find_spec(mod) is None:
                     return {
                         "problem_id": rec.id,
+                        "stack": rec.stack,
                         "track": rec.track,
                         "certificate": rec.certificate,
                         "skipped_missing": mod,
@@ -323,11 +364,13 @@ def validate_problem(
         raise
     return {
         "problem_id": rec.id,
+        "stack": rec.stack,
         "track": rec.track,
         "certificate": rec.certificate,
         "cases": res["cases"],
         "baseline_ms": res["baseline_ms"],
         "holdout_ood": bool(res.get("holdout_ood")),
+        "worked_sample_verified": bool(res.get("worked_sample_verified")),
     }
 
 
@@ -340,6 +383,27 @@ def evaluate_solution(
     min_step: float = MIN_FIRST_RECORD_SPEEDUP,
     incumbent_step: float = MIN_RECORD_STEP,
 ) -> Dict[str, Any]:
+    if rec.stack == "cpp17":
+        from eab.cpp17 import lint_cpp17_source, run_cpp17_isolated
+
+        lint_cpp17_source(sol_source, label)
+        timeout_s = max(45.0, rec.time_limit_s * (rec.rounds * 2 + 4) + 25.0)
+        return run_cpp17_isolated(
+            {
+                "action": "evaluate",
+                "problem_id": rec.id,
+                "cases": rec.cases,
+                "rounds": rec.rounds,
+                "timing_groups": rec.timing_groups,
+                "time_limit_s": rec.time_limit_s,
+                "task_src": rec.task_text,
+                "base_src": rec.baseline_text,
+                "sol_src": sol_source,
+                "min_step": min_step,
+            },
+            timeout_s=timeout_s,
+        )
+
     lint_sandbox_ast(sol_source, label, ("solve",))
     if incumbent_source is not None:
         lint_sandbox_ast(incumbent_source, f"{rec.id}/incumbent.py", ("solve",))

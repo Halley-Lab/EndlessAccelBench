@@ -1,16 +1,20 @@
-## Contribution Type
+## New Harbor Task Submission (1 Task per PR)
 
-- [ ] **New Harbor Task** (`tasks/<task-id>/`)
-- [ ] **Open Arena Speedup Solution** (`tasks/<task-id>/solution/solution.py`)
+- [ ] **Single New Harbor Task** (`tasks/<task-id>/`) — linked to Task Proposal Issue: `#___`
 
-## Summary of Algorithmic / Mathematical Contribution
+*(External `solution/solution.*` solver PRs are closed; all model and harness evaluations run centrally in blind sweeps so reference solutions never leak into public corpora.)*
 
-<!-- Briefly explain either (a) the new computational problem, clean 1.00x baseline, OOD holdout, and mathematical certificate, or (b) the mathematical/algorithmic acceleration method and measured single-thread speedup. -->
+## Provenance & Task Design
 
-## Mandatory Pre-PR Checklist
+<!-- Cite the published paper (DOI/arXiv + equation) or upstream open-source library bottleneck in `metadata.provenance`, and summarize the 1.00x baseline (`python` or `-O3` `cpp17`), progressive input scales, worked sample, and mathematical certificate. -->
 
-- [ ] Truthful AI / human authorship disclosed (`harness`, `model`, `reasoning_effort`, or `agent = "human"`).
-- [ ] Single-thread CPU discipline strictly respected (no `workers=` multi-threading, no GPU/Cython/Numba/I/O, no hardcoded seed tables).
-- [ ] Derived Harbor lock files synchronized via `eab sync <task-id>`.
-- [ ] `eab check <task-id> --require-science` (with `--verify-solutions` if submitting `solution.py`) passes with `0` failures.
+## Pre-Submission Checklist
+
+- [ ] Published paper or upstream library citation recorded in `task.toml` (`metadata.provenance`) and `README.md`.
+- [ ] Auto-verified `worked_sample()` in `tests/task.py` (matching `instruction.md`) and progressive hidden holdout scales (`generate_holdout*`, `0.3 s – 3.0 s` baseline batch; optional `TIMING_GROUPS` for natural structural regimes).
+- [ ] `1.00x` baseline screened locally against an accessible low-cost coding model (`<= 1.15x`, with routine vectorization or library improvements already folded in).
+- [ ] AI / human authorship disclosed accurately (`harness`, `model`, `reasoning_effort`, or `agent = "human"`).
+- [ ] Single-thread CPU rules respected (no `workers=`, OpenMP, threads, GPU, Cython/Numba, file/network I/O, or seed lookup tables).
+- [ ] Harbor files synchronized via `eab sync <task-id>`.
+- [ ] `eab check <task-id> --require-science` passes with `0` failures.
 - [ ] `eab redteam <task-id> --require-science` passes all **8/8** adversarial certificate probes.

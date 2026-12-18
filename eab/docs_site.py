@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 from typing import Any, Dict, List
 
+from eab.community import TEAM_ISSUE
 from eab.site_theme import REPO, command, icon
 
 GUIDES = {"contributing": "Contributing tasks", "evaluation": "Evaluation & metrics", "lifecycle": "Task lifecycle"}
@@ -89,7 +90,7 @@ def documentation(root: Path) -> str:
         )
     return f"""<div class="subhead"><p class="kicker">Field guide</p><h1>Documentation</h1></div>
     <div class="manual"><aside><nav aria-label="Documentation">{"".join(nav)}</nav></aside>
-    <div class="prose">{"".join(content)}</div></div>"""
+    <div class="prose"><a class="link" href="../challenges/#contribute">Contribute an input challenge or repair {icon("arrow")}</a>{"".join(content)}</div></div>"""
 
 
 def contributors(snap: Dict[str, Any], people: str) -> str:
@@ -102,11 +103,11 @@ def contributors(snap: Dict[str, Any], people: str) -> str:
             f'<li><strong>{escape(t["label"])}</strong><code>{escape(t["slug"])}</code><span>{status}</span></li>'
         )
     gates = [
-        "Runs on 1 CPU core with no GPU, no internet, and no Cython/Numba.",
-        "Starts from a clean, vectorized 1.00× NumPy/SciPy baseline (15 ms – 10 s).",
-        "Checks answers with a real mathematical condition — never loose np.allclose.",
-        "Passes static security and sandbox checks with no leaked test seeds.",
-        "Brings a new algorithmic bottleneck (not a one-line textbook library call) and discloses AI/human authorship.",
+        "Cites a published paper (DOI or arXiv) or an upstream open-source scientific library bottleneck.",
+        "Runs on 1 CPU core in vectorized Python (NumPy/SciPy) or C++17 (-O3), with no multi-threading, Cython, or Numba.",
+        "Includes an auto-verified worked_sample(), progressive multi-scale hidden OOD tests, and a 1.00× baseline screened against routine optimizations.",
+        "Verifies outputs with an exact mathematical certificate rather than loose elementwise tolerances.",
+        "Submits one task per pull request following an approved Task Proposal Issue.",
     ]
     probes = [
         "Accepts the 1.00× baseline’s own output.",
@@ -124,37 +125,40 @@ def contributors(snap: Dict[str, Any], people: str) -> str:
         "eab redteam my-task --require-science"
     )
     return f"""<div class="subhead"><p class="kicker">Community</p><h1>Contributors</h1>
-    <p class="intro">Propose an algorithmic bottleneck with a clean 1.00× baseline and a strict math check — or push the fastest known speedup higher.</p></div>
+    <p class="intro">Bring a new problem from research or open-source software, challenge an existing speedup with a valid input, or suggest a repair.</p>
+    <div class="actions"><a class="btn primary" href="../challenges/#contribute">Join an input challenge {icon("arrow")}</a>
+      <a class="btn" href="{REPO}/issues/{TEAM_ISSUE}">Join the Challenge Team {icon("out")}</a>
+      <a class="link" href="{REPO}/issues/new?template=task_proposal.yml">Propose a task {icon("out")}</a></div></div>
     <h2 class="sr-only">Contribution records</h2>{people}
     <section class="section" id="scope"><h2>What makes a good task?</h2>
       <div class="duo rubric">
         <div><h3>What we look for</h3><ul>
-          <li><b>Pure algorithmic headroom:</b> A clean 1.00× NumPy/SciPy baseline that can still run 2×–50×+ faster with a smarter mathematical idea.</li>
-          <li><b>Exact math check:</b> Duality gap, KKT/operator residual, conservation law, or high-precision reference.</li>
-          <li><b>3 files to write:</b> <code>eab new</code> generates the Harbor container scaffold; you mainly write <code>baseline.py</code>, <code>task.py</code>, and the problem description.</li>
+          <li><b>Published provenance:</b> Grounded in a research paper (DOI or arXiv with equation references) or an upstream scientific library slow path.</li>
+          <li><b>Strong baseline, deep algorithmic headroom:</b> A clean single-core 1.00× baseline screened against a fast model so superficial tweaks gain nothing, while deeper mathematical or algorithmic insight unlocks 2×–15×+ across larger input scales.</li>
+          <li><b>Exact mathematical certificate:</b> Primal-dual optimality gap, exact LP slackness, KKT or operator residual, or high-precision algebraic invariant.</li>
         </ul></div>
-        <div><h3>What we skip</h3><ul>
-          <li><b>No GPU or training infra:</b> Multi-GPU training, serving pipelines, and CUDA/Triton kernels belong in infra/kernel benchmarks, not here.</li>
-          <li><b>No slow toy baselines:</b> Unvectorized Python loops or artificial delays are rejected.</li>
-          <li><b>No textbook one-liners:</b> Problems already solved optimally by one standard <code>scipy</code> call.</li>
+        <div><h3>What is out of scope</h3><ul>
+          <li><b>Contrived puzzle combinations:</b> Artificially stitched constraints with no authentic scientific or engineering origin.</li>
+          <li><b>External solver submissions:</b> All model and harness evaluations run centrally in blind sweeps so fast solutions never leak into public corpora.</li>
+          <li><b>Trivial slow loops or GPU infrastructure:</b> Unvectorized Python loops, artificial delays, CUDA/Triton kernels, and multi-GPU serving stacks.</li>
         </ul></div>
       </div>
     </section>
     <section class="section" id="tracks"><h2>Domain tracks</h2>
-      <p class="note">{counts["tracks_covered"]} of {counts["tracks_total"]} tracks have a verified task.
-      Novel non-duplicate bottlenecks are welcome across every track; there are no fixed per-track quotas.</p>
+      <p class="note">{counts["tracks_covered"]} of {counts["tracks_total"]} tracks have verified tasks.
+      Open a Task Proposal Issue before starting implementation (one task per pull request).</p>
       <ul class="tracks">{"".join(tracks)}</ul>
       <h3>Create a task in 3 commands</h3>
-      {command("eab new my-task --track signal-statistics --certificate operator-invariant --proposer @your-handle")}
-      <p class="note">Fill in <code>environment/baseline.py</code>, <code>tests/task.py</code>, and <code>README.md</code>, then verify locally and open a pull request:</p>
+      {command('eab new my-task --track linear-algebra-pde --certificate kkt-implicit-residual --provenance "DOI / arXiv" --proposer @your-handle')}
+      <p class="note">Complete <code>environment/baseline.py</code> (or <code>--stack cpp17</code> <code>baseline.cpp</code>), progressive-scale <code>tests/task.py</code>, and <code>README.md</code>, then verify locally:</p>
       {checks}
     </section>
     <section class="section"><h2>Automated PR checks</h2>
-      <div class="duo rubric"><div><h3>5 automated checks</h3><ol>{"".join(f"<li>{s}</li>" for s in gates)}</ol></div>
+      <div class="duo rubric"><div><h3>5 admission gates</h3><ol>{"".join(f"<li>{s}</li>" for s in gates)}</ol></div>
       <div><h3>8 red-team probes</h3><ol>{"".join(f"<li>{s}</li>" for s in probes)}</ol></div></div>
     </section>
-    <section class="section"><h2>Technical Report co-authorship</h2>
-      <p class="intro">Every verified task carries permanent proposer credit on the leaderboard and in <code>benchmark.json</code>.
-      Technical Report co-authorship versus contributor acknowledgment is determined during the v1.0 release review based on overall verified contribution scope and calibration quality.</p>
+    <section class="section"><h2>Task promotion</h2>
+      <p class="intro">Each Verified task credits its proposer on the leaderboard and in <code>benchmark.json</code>.
+      For promotion, maintainers check the baseline, screen for saturation and confirm that a faster algorithm is possible through an empirical result or a theoretical argument.</p>
       <a class="btn primary" href="../docs/#contributing">Read the full guide {icon("arrow")}</a>
     </section>"""

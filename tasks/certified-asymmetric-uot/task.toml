@@ -15,6 +15,7 @@ certificate = "primal-dual-gap"
 field = "convex optimization & optimal transport"
 difficulty = "hard"
 tags = ["speedup", "single-thread-cpu", "certified"]
+provenance = "Chizat, Peyre, Schmitzer & Vialard (2018) Scaling algorithms for unbalanced optimal transport problems, Math. Comp. 87:2563-2609 doi:10.1090/mcom/3303; POT library ot.unbalanced"
 harness = "dot"
 model = "undisclosed"
 

@@ -140,7 +140,7 @@ if (query) {
     }
   }
   window.addEventListener("hashchange", reveal);
-  for (const link of document.querySelectorAll(".matrix a")) {
+  for (const link of document.querySelectorAll('.matrix a, a[href^="#task-"]')) {
     link.addEventListener("click", () => { if (location.hash === link.hash) reveal(); });
   }
   filter();

@@ -285,6 +285,9 @@ details[open]>summary>.icon {transform:rotate(45deg)}
 /* Input challenges */
 .feature,.sequence,.prompt {display:flex; align-items:center; justify-content:space-between; gap:18px}
 .feature {border-block:1px solid var(--rule); padding:21px 0}
+.feature+.feature {border-top:0}
+.relay-sub {display:block; margin-top:6px; color:var(--muted); font-size:13.5px; line-height:1.55; max-width:62ch}
+.spark-val {color:var(--spark)}
 .feature .kicker,.replay .heading .kicker {margin:0}
 .feature strong {font:500 clamp(22px,2.1vw,28px)/1.25 var(--serif); letter-spacing:-.035em; display:block; margin-top:6px}
 .feature:hover strong,.feature .icon,.fast {color:var(--blue)}

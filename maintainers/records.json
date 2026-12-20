@@ -1,3 +1,20 @@
 {
-  "records": []
+  "records": [
+    {
+      "id": "near-coincident-sinkhorn-divergence-v2",
+      "solver": "@BeatSeat",
+      "harness": "codex, antigravity",
+      "model": "gpt-6-astra, gemini-4-carbon",
+      "reasoning_effort": "max, medium",
+      "effective_speedup": 10.331,
+      "pooled_speedup": 10.89,
+      "group_speedups": {
+        "delta-16": 10.331,
+        "delta-20": 11.389
+      },
+      "date": "2026-12-08T17:48:16Z",
+      "method": "General proximity-clustered cancellation-free dual expansion with Sterbenz-exact anchor offsets, Sinkhorn-Newton reference OT, weighted cluster-Schur solves, and closed-form quadratic residual correction in float64.",
+      "note": "Round-2 relay champion over the Round-1 winning 15.11x double-double Schur-Newton baseline (156.1x cumulative speedup)."
+    }
+  ]
 }

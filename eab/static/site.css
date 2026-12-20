@@ -32,15 +32,16 @@ code {font-size:.9em}
 .skip {position:fixed; top:-60px; background:var(--card); z-index:10; padding:8px}
 .skip:focus {top:0}
 .mast {position:sticky; top:0; z-index:5; background:var(--paper); border-bottom:1px solid var(--line)}
-.mast nav,.brand,.links,.github,.actions,.btn,.heading,footer,footer div,.link,.theme {display:flex; align-items:center}
+.mast nav,.brand,.links,.sister,.github,.actions,.btn,.heading,footer,footer div,.link,.theme {display:flex; align-items:center}
 .mast nav {height:68px; gap:20px; font-size:14px; font-weight:500}
 .brand {margin-right:auto; gap:10px; font:700 20px var(--serif); letter-spacing:-.04em}
 .brand img {border-radius:18.75%; box-shadow:0 0 0 1px var(--line); flex:none}
 .links {gap:26px; color:var(--muted)}
-.links a:hover,.links a[aria-current],.github:hover,.theme:hover,footer a:hover,.matrix a:hover {color:var(--blue)}
+.links a:hover,.links a[aria-current],.sister:hover,.github:hover,.theme:hover,footer a:hover,.matrix a:hover {color:var(--blue)}
 .links a[aria-current] {text-decoration:underline; text-underline-offset:6px}
-.github {gap:3px; padding-left:20px; border-left:1px solid var(--line)}
-.github .icon,.link .icon,footer .icon {width:14px; height:14px}
+.sister {gap:3px; padding-left:20px; border-left:1px solid var(--line); color:var(--muted)}
+.github {gap:3px; padding-left:14px}
+.sister .icon,.github .icon,.link .icon,footer .icon {width:14px; height:14px}
 .theme {width:34px; height:34px; border-radius:50%; justify-content:center; border:1px solid var(--line)}
 .theme .icon {width:19px; height:19px}
 footer {justify-content:space-between; gap:16px; flex-wrap:wrap; border-top:1px solid var(--rule); margin-top:75px; padding:22px 0 40px; font-size:13px; color:var(--muted)}
@@ -229,7 +230,7 @@ details[open]>summary>.icon {transform:rotate(45deg)}
   .mast nav {height:auto; flex-wrap:wrap; gap:0 12px; padding-top:10px}
   .brand {font-size:18px; gap:7px}
   .brand img {width:30px; height:30px}
-  .github {border:0; padding:0}
+  .sister,.github {border:0; padding:0}
   .links {width:100%; order:4; justify-content:space-between; gap:4px; padding:10px 0}
   html {scroll-padding-top:100px}
   .manual {display:block; margin-top:20px}

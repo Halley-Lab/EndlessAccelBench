@@ -13,7 +13,7 @@ To prevent fast solutions from leaking into public training corpora, all model a
 - **Baseline screening**:
   - **Local pre-check**: Before opening a pull request, test your task blind against any accessible low-cost coding model (such as `deepseek-v4.1-flash`, `gemini-3.5-flash-lite`, or a lightweight open-weights `Qwen` / `DeepSeek` model). Ensure your `1.00×` baseline matches or outperforms that run (`<= 1.15×`), folding in any clean vectorization or library improvements it finds.
   - **Official Staging calibration**: Before promoting a task to **Verified**, maintainers run `deepseek-v4.1-flash` blind. Any routine engineering speedup (`> 1.15×`) is folded directly into the official `1.00×` baseline rather than rejecting a strong scientific problem.
-- **Out of scope**: GPU kernels (`CUDA`, `Triton`) and distributed training or serving pipelines (`vLLM`, `DeepSpeed`).
+- **Out of scope**: GPU kernels (`CUDA`, `Triton`) and distributed training or serving pipelines (`vLLM`, `DeepSpeed`). For open mathematical conjectures in Lean 4, finite constructions, and deterministic target-bound problems where public solver PRs close the problem, see our sister benchmark [Humanity's Endless Exam (HEE)](https://halley-lab.github.io/hee/).
 
 ## 2. Task files and test-case design
 

@@ -15,7 +15,7 @@ from eab.challenge_site import challenges, feature, issue_link
 from eab.community import CHALLENGES_NEEDED, TASKS_NEEDED, TEAM_ISSUE, community_credit
 from eab.config import CERTIFICATE_TYPES, DIFFICULTY_TIERS, load_lifecycle
 from eab.docs_site import contributors, documentation, inline
-from eab.site_theme import HOME, REPO, STATIC, command, icon, orbit, page, tabs
+from eab.site_theme import HEE_HOME, HOME, REPO, STATIC, command, icon, orbit, page, tabs
 
 Row = Dict[str, Any]
 ARTIFACTS = ("instruction.md", "task.toml", "environment/baseline.py", "tests/task.py", "README.md")
@@ -524,6 +524,7 @@ def _llms(snap: Row, limits: Dict[str, float]) -> str:
         "Use the task_limits mapping for S*. Task best_known_speedup records the archived reference record.",
         "", "## Resources", "", f"- [Snapshot]({HOME}benchmark.json)", f"- [Evaluation]({HOME}docs/#evaluation)",
         f"- [Contributors]({HOME}contributors/)", f"- [Lifecycle]({HOME}docs/#lifecycle)", f"- [Repository]({REPO})",
+        f"- [Sister benchmark — Humanity's Endless Exam (HEE)]({HEE_HOME}): open mathematical conjectures, Lean 4 proofs, finite constructions, and deterministic objective bounds",
     ]
     lines.extend([
         "", "## Input challenges (unranked pilot)", "",

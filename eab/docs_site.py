@@ -8,7 +8,7 @@ import re
 from typing import Any, Dict, List
 
 from eab.community import TEAM_ISSUE
-from eab.site_theme import REPO, command, icon
+from eab.site_theme import HEE_HOME, REPO, command, icon
 
 GUIDES = {"contributing": "Contributing tasks", "evaluation": "Evaluation & metrics", "lifecycle": "Task lifecycle"}
 
@@ -19,12 +19,14 @@ def inline(text: str) -> str:
         token = match.group()
         if token.startswith("`"):
             return "<code>" + token[1:-1] + "</code>"
+        if token.startswith("["):
+            return f'<a class="link" href="{match.group(2)}">{render(match.group(1))}</a>'
         if token.startswith("**"):
             return "<strong>" + render(token[2:-2]) + "</strong>"
         return "<em>" + render(token[1:-1]) + "</em>"
 
     def render(s: str) -> str:
-        return re.sub(r"`[^`]+`|\*\*.+?\*\*|\*[^*\n]+\*", replace, s)
+        return re.sub(r"`[^`]+`|\[([^\]]+)\]\((https://[^)\s]+)\)|\*\*.+?\*\*|\*[^*\n]+\*", replace, s)
 
     return render(escape(text))
 
@@ -141,6 +143,7 @@ def contributors(snap: Dict[str, Any], people: str) -> str:
           <li><b>Contrived puzzle combinations:</b> Artificially stitched constraints with no authentic scientific or engineering origin.</li>
           <li><b>External solver submissions:</b> All model and harness evaluations run centrally in blind sweeps so fast solutions never leak into public corpora.</li>
           <li><b>Trivial slow loops or GPU infrastructure:</b> Unvectorized Python loops, artificial delays, CUDA/Triton kernels, and multi-GPU serving stacks.</li>
+          <li><b>Open conjectures &amp; constructive bounds:</b> Propose and solve Lean 4 theorems, finite witnesses, and deterministic target-bound problems in our sister benchmark, <a class="link" href="{HEE_HOME}">Humanity’s Endless Exam (HEE) →</a></li>
         </ul></div>
       </div>
     </section>

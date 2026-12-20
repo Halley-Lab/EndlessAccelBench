@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from hashlib import sha256
 from html import escape
 import json
 from pathlib import Path
@@ -120,6 +121,35 @@ def _hero(snap: Row, peak: float) -> str:
       </div>
       <div>{orbit(peak, top_saved, top_lbl)}<div class="terminal">{quick}</div></div>
     </div>"""
+
+
+def _relay_feature(repo_root: Path, snap: Row, limits: Dict[str, float]) -> str:
+    """Showcase the archived two-round Sinkhorn baseline relay whenever the task is present."""
+    pid = "near-coincident-sinkhorn-divergence-v2"
+    task = next((t for t in snap["problems"] if t["id"] == pid), None)
+    if not task:
+        return ""
+    base_file = repo_root / task["dir"] / "environment" / "baseline.py"
+    if not base_file.is_file():
+        return ""
+    # Tie the relay numbers to the exact Round-1 winning double-double Newton baseline.
+    if sha256(base_file.read_bytes()).hexdigest() != "d8fb4423a541dfe943f76783ef08c44fcbf5d8c25dc251f264bcf17041d1567f":
+        return ""
+    r1_speed = 15.11
+    r2_speed = float(limits.get(pid) or task.get("best_known_speedup") or 1.0)
+    leader = task.get("leader") or {}
+    r2_solver = leader.get("solver") or "open challenge"
+    r2_lbl = f"+{r2_speed:.2f}×" if r2_speed > 1.0 else "1.00×"
+    cum_speed = r1_speed * r2_speed
+    return f"""<a class="feature relay-feature" id="sinkhorn-relay" href="#task-{pid}">
+      <div><p class="kicker">Baseline relay · Archived exemplar · Near-coincident Sinkhorn divergence</p>
+      <strong>When a 15.11× speedup becomes the next baseline {icon("down")}</strong>
+      <span class="relay-sub">Round 1’s double-double Schur-Newton winner (@xiaoxiaoxiaotao, 526.4 → 35.2 ms) became Round 2’s 1.00× baseline — then {escape(r2_solver)} accelerated it another {r2_speed:.2f}× within 5×10<sup>−12</sup> of a 49-digit Decimal oracle.</span></div>
+      <div class="sequence">
+        <span><small>Round 1 winner</small><b class="fast">{r1_speed:.2f}×</b></span>
+        <span><small>Round 2 over R1</small><b class="fast">{r2_lbl}</b></span>
+        <span><small>Cumulative</small><b class="spark-val">{cum_speed:.1f}×</b></span>
+      </div></a>"""
 
 
 def _table(
@@ -567,7 +597,7 @@ def build_site(repo_root: Path, out_dir: Path) -> Path:
     records = json.loads((source / "records.json").read_text(encoding="utf-8"))
     credit = community_credit(snap["problems"], records, load_lifecycle(repo_root))
     people = _people(snap["leaderboards"], credit)
-    home = _hero(snap, peak) + feature(pilot) + _boards(snap, runs, limits, people)
+    home = _hero(snap, peak) + feature(pilot) + _relay_feature(repo_root, snap, limits) + _boards(snap, runs, limits, people)
     home += _explorer(snap, runs, limits, out_dir)
     for section, body in [("", home), ("Challenges", challenges(pilot, records)), ("Docs", documentation(repo_root)),
                           ("Contributors", contributors(snap, people))]:

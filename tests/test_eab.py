@@ -131,7 +131,7 @@ class TestEndlessAccelBench(unittest.TestCase):
             self.assertEqual(snap["suite_version"], "v0.7")
             self.assertEqual(snap["counts"]["active"], 8)
             self.assertEqual(snap["counts"]["tracks_covered"], 5)
-            self.assertEqual(snap["counts"]["retired"], 0)
+            self.assertEqual(snap["counts"]["retired"], 1)
             self.assertGreaterEqual(len(snap["leaderboards"]["models"]), 2)
             self.assertGreaterEqual(len(snap["leaderboards"]["harnesses"]), 2)
 
@@ -147,6 +147,8 @@ class TestEndlessAccelBench(unittest.TestCase):
             rel_dir = Path(tmp) / "release"
             manifest = export_release(work, rel_dir)
             self.assertEqual(manifest["active_exported"], 8)
+            self.assertEqual(manifest["retired_excluded"], 1)
+            self.assertFalse((rel_dir / "tasks" / "near-coincident-sinkhorn-divergence-v2").exists())
             for tdir in (rel_dir / "tasks").iterdir():
                 self.assertFalse((tdir / "solution" / "solution.py").exists())
                 self.assertFalse((tdir / "solution" / "solution.cpp").exists())
@@ -167,11 +169,11 @@ class TestEndlessAccelBench(unittest.TestCase):
 
             snap2 = load_benchmark_snapshot(work)
             self.assertEqual(snap2["counts"]["active"], 7)
-            self.assertEqual(snap2["counts"]["retired"], 1)
+            self.assertEqual(snap2["counts"]["retired"], 2)
             rel_dir2 = Path(tmp) / "release2"
             manifest2 = export_release(work, rel_dir2)
             self.assertEqual(manifest2["active_exported"], 7)
-            self.assertEqual(manifest2["retired_excluded"], 1)
+            self.assertEqual(manifest2["retired_excluded"], 2)
             self.assertFalse((rel_dir2 / "tasks" / "multichannel-block-toeplitz-solve").exists())
 
             # Build static website and verify key sections exist
@@ -266,6 +268,11 @@ class TestEndlessAccelBench(unittest.TestCase):
             self.assertIn("reference=pilot-01%2Feit", challenge_page)
             self.assertIn("0.84×", challenge_page)
             self.assertIn("37.72×", home)
+            self.assertIn('id="sinkhorn-relay"', home)
+            self.assertIn("15.11×", home)
+            self.assertIn("+10.33×", home)
+            self.assertIn("156.1×", home)
+            self.assertIn('href="#task-near-coincident-sinkhorn-divergence-v2"', home)
             self.assertNotIn("pilot-01", json.dumps(snap))
             self.assertNotIn("37.716×", home)
             self.assertIn('class="winner"', home)

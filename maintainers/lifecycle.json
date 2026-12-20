@@ -63,6 +63,14 @@
       "reviewer": "@jweihe",
       "note": "Verified seed exemplar: Hartikainen-Sarkka state-space Matern-3/2 Gaussian Process exact log-likelihood on irregular micro-burst series with observation-aligned square-root QR Kalman filter baseline and 56-digit Decimal / double-double oracle; passed worked_sample() and 8/8 certificate probes.",
       "date": "2026-12-18T00:00:00Z"
+    },
+    {
+      "id": "near-coincident-sinkhorn-divergence-v2",
+      "action": "retire",
+      "tier": "tier-3",
+      "reviewer": "@jweihe",
+      "reason": "Two-round baseline-relay exemplar graduated from the seed pilot (Round 1: 15.11× double-double Schur-Newton over baseline; Round 2: another 10.331× = 156.1× cumulative speedup); archived during OT track deduplication alongside certified-asymmetric-uot and capacitated-hub-assignment-potentials.",
+      "date": "2026-12-20T18:00:00Z"
     }
   ]
 }

@@ -10,6 +10,8 @@ from typing import Any, Dict, List, Optional, Tuple
 STATIC = Path(__file__).with_name("static")
 REPO = "https://github.com/Halley-Lab/EndlessAccelBench"
 HOME = "https://halley-lab.github.io/EndlessAccelBench/"
+HEE_HOME = "https://halley-lab.github.io/hee/"
+LAB_HOME = "https://halley-lab.github.io/"
 ICONS = {
     "arrow": "M4 12h16m-6-6 6 6-6 6",
     "down": "M12 4v16m-6-6 6 6 6-6",
@@ -124,11 +126,12 @@ def page(section: str, version: str, body: str) -> str:
 <header class="mast"><nav class="wrap" aria-label="Main">
   <a class="brand" href="{base}"><img src="{base}mark.svg" alt="" width="34" height="34">EndlessAccelBench</a>
   <div class="links">{''.join(links)}</div>
+  <a class="sister" href="{HEE_HOME}">HEE {icon("out")}</a>
   <a class="github" href="{REPO}">GitHub {icon("out")}</a>
   <button class="theme" title="Toggle light and dark themes" aria-label="Toggle light and dark themes">{icon("theme")}</button>
 </nav></header>
 <main id="content" class="wrap">{body}</main>
-<footer class="wrap"><span><a href="https://github.com/Halley-Lab">Halley-Lab</a> · EndlessAccelBench</span>
+<footer class="wrap"><span><a href="{LAB_HOME}">Halley-Lab</a> · EndlessAccelBench · Sister benchmark: <a href="{HEE_HOME}">Humanity’s Endless Exam (HEE)</a></span>
 <div><a href="{base}benchmark.json">benchmark.json</a><a href="{base}llms.txt">llms.txt</a><a href="{REPO}">GitHub {icon("out")}</a></div></footer>
 <div id="notice" role="status"></div>
 </body></html>

@@ -4,6 +4,8 @@ You can [challenge a speedup or suggest a repair](#input-challenges) on an exist
 
 Maintainers run all official evaluations in controlled blind sweeps. Keep fast solvers private. External solver pull requests are closed automatically.
 
+> **Sister benchmark ([Humanity's Endless Exam](https://halley-lab.github.io/hee/)):** Looking to propose or publicly solve open mathematical conjectures in Lean 4, finite witnesses/counterexamples, or deterministic target-bound optimizations? Contribute them to [Halley-Lab/hee](https://github.com/Halley-Lab/hee).
+
 ---
 
 ## Contributor recognition

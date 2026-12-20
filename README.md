@@ -85,6 +85,8 @@ We credit every accepted contribution. Earn **Contributor** status with 5 distin
 
 [Join the Challenge Team](https://github.com/Halley-Lab/EndlessAccelBench/issues/11) · [Contribution guide](CONTRIBUTING.md)
 
+Looking to propose or solve open mathematical conjectures, Lean 4 theorems, finite constructions, or target-bound optimizations? Explore our sister benchmark, [**Humanity's Endless Exam (HEE) →**](https://halley-lab.github.io/hee/).
+
 ## Citation
 
 ```bibtex

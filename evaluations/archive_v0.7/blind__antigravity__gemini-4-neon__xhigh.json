@@ -1,0 +1,370 @@
+{
+  "benchmark": "EndlessAccelBench: Agents' Endless Acceleration on Certified Algorithmic Problems",
+  "suite_version": "v0.7",
+  "eab_version": "0.1.0",
+  "source": "eab-eval",
+  "evaluated_at": "2026-12-18T05:21:37Z",
+  "environment": {
+    "system": "darwin",
+    "arch": "arm64",
+    "python": "3.12.14",
+    "single_thread": true,
+    "numpy": "2.5.5",
+    "scipy": "1.18.1"
+  },
+  "model": "gemini-4-neon",
+  "harness": "antigravity",
+  "reasoning_effort": "xhigh",
+  "summary": {
+    "active_problems": 8,
+    "certificate_passed": 8,
+    "valid_rate": 1.0,
+    "time_saved_pct": 86.3,
+    "solved_at_2x": 8,
+    "solved_at_2x_pct": 100.0,
+    "geomean_speedup": 8.491,
+    "valid_geomean_speedup": 8.491,
+    "peak_speedup": 15.72,
+    "log_progress_pct": 88.6,
+    "limit_proximity_pct": 88.6,
+    "new_limits_set": 3
+  },
+  "results": [
+    {
+      "id": "capacitated-hub-assignment-potentials",
+      "track": "convex-optimal-transport",
+      "verdict": "valid",
+      "certificate_passed": true,
+      "effective_speedup": 12.203,
+      "time_saved_pct": 91.8,
+      "solved_at_2x": true,
+      "pooled_speedup": 12.902,
+      "iqr_speedup": 5.15,
+      "round_speedups": [
+        16.233,
+        10.383,
+        15.534,
+        12.116,
+        16.019,
+        12.902,
+        10.245
+      ],
+      "baseline_ms": 446.74,
+      "solution_ms": 34.04,
+      "best_known_speedup": 23.259,
+      "pct_of_best_known": 79.5,
+      "new_best_known": false,
+      "detail": "speedup effective 12.20x, pooled 12.90x (446.7 ms -> 34.0 ms); groups: clustered_metro_hubs=12.203x (pass), congested_corridor_hubs=15.982x (pass)",
+      "timing_groups": {
+        "clustered_metro_hubs": {
+          "cases": 3,
+          "speedup": 12.203,
+          "baseline_ms": 224.591,
+          "solution_ms": 18.162,
+          "passed": true
+        },
+        "congested_corridor_hubs": {
+          "cases": 3,
+          "speedup": 15.982,
+          "baseline_ms": 224.999,
+          "solution_ms": 13.991,
+          "passed": true
+        }
+      }
+    },
+    {
+      "id": "certified-asymmetric-uot",
+      "track": "convex-optimal-transport",
+      "verdict": "valid",
+      "certificate_passed": true,
+      "effective_speedup": 3.562,
+      "time_saved_pct": 71.9,
+      "solved_at_2x": true,
+      "pooled_speedup": 3.952,
+      "iqr_speedup": 0.442,
+      "round_speedups": [
+        3.952,
+        4.369,
+        3.613,
+        4.055,
+        3.61,
+        4.726,
+        3.869
+      ],
+      "baseline_ms": 186.83,
+      "solution_ms": 48.29,
+      "best_known_speedup": 1.0,
+      "pct_of_best_known": 100.0,
+      "new_best_known": true,
+      "detail": "speedup effective 3.56x, pooled 3.95x (186.8 ms -> 48.3 ms); groups: multimodal_clusters=4.318x (pass), asymmetric_mass_mismatch=3.562x (pass)",
+      "timing_groups": {
+        "multimodal_clusters": {
+          "cases": 3,
+          "speedup": 4.318,
+          "baseline_ms": 107.511,
+          "solution_ms": 24.908,
+          "passed": true
+        },
+        "asymmetric_mass_mismatch": {
+          "cases": 3,
+          "speedup": 3.562,
+          "baseline_ms": 82.615,
+          "solution_ms": 22.56,
+          "passed": true
+        }
+      }
+    },
+    {
+      "id": "eit-adjoint-tomography",
+      "track": "linear-algebra-pde",
+      "verdict": "valid",
+      "certificate_passed": true,
+      "effective_speedup": 7.478,
+      "time_saved_pct": 86.6,
+      "solved_at_2x": true,
+      "pooled_speedup": 8.004,
+      "iqr_speedup": 2.197,
+      "round_speedups": [
+        6.6,
+        6.48,
+        8.797,
+        9.742,
+        8.004,
+        7.309,
+        10.404
+      ],
+      "baseline_ms": 390.3,
+      "solution_ms": 50.58,
+      "best_known_speedup": 7.428,
+      "pct_of_best_known": 100.0,
+      "new_best_known": true,
+      "detail": "speedup effective 7.48x, pooled 8.00x (390.3 ms -> 50.6 ms); groups: moderate_contrast=7.478x (pass), anisotropic_high_contrast=8.973x (pass)",
+      "timing_groups": {
+        "moderate_contrast": {
+          "cases": 3,
+          "speedup": 7.478,
+          "baseline_ms": 196.5,
+          "solution_ms": 28.427,
+          "passed": true
+        },
+        "anisotropic_high_contrast": {
+          "cases": 3,
+          "speedup": 8.973,
+          "baseline_ms": 193.647,
+          "solution_ms": 23.685,
+          "passed": true
+        }
+      }
+    },
+    {
+      "id": "graded-volterra-memory-resolvent",
+      "track": "sequence-matrix-kernels",
+      "verdict": "valid",
+      "certificate_passed": true,
+      "effective_speedup": 14.84,
+      "time_saved_pct": 93.3,
+      "solved_at_2x": true,
+      "pooled_speedup": 15.019,
+      "iqr_speedup": 2.797,
+      "round_speedups": [
+        15.019,
+        17.608,
+        12.25,
+        14.811,
+        18.692,
+        14.932,
+        19.61
+      ],
+      "baseline_ms": 245.59,
+      "solution_ms": 16.41,
+      "best_known_speedup": 24.217,
+      "pct_of_best_known": 84.6,
+      "new_best_known": false,
+      "detail": "speedup effective 14.84x, pooled 15.02x (245.6 ms -> 16.4 ms); groups: boundary_layer_graded=19.374x (pass), multiscale_tempered_memory=14.840x (pass)",
+      "timing_groups": {
+        "boundary_layer_graded": {
+          "cases": 3,
+          "speedup": 19.374,
+          "baseline_ms": 126.206,
+          "solution_ms": 6.081,
+          "passed": true
+        },
+        "multiscale_tempered_memory": {
+          "cases": 3,
+          "speedup": 14.84,
+          "baseline_ms": 114.851,
+          "solution_ms": 7.259,
+          "passed": true
+        }
+      }
+    },
+    {
+      "id": "irregular-weighted-trend-filtering",
+      "track": "signal-statistics",
+      "verdict": "valid",
+      "certificate_passed": true,
+      "effective_speedup": 4.021,
+      "time_saved_pct": 75.1,
+      "solved_at_2x": true,
+      "pooled_speedup": 4.136,
+      "iqr_speedup": 0.322,
+      "round_speedups": [
+        4.136,
+        3.916,
+        4.487,
+        4.238,
+        3.249,
+        4.052,
+        4.477
+      ],
+      "baseline_ms": 252.33,
+      "solution_ms": 61.33,
+      "best_known_speedup": 1.0,
+      "pct_of_best_known": 100.0,
+      "new_best_known": true,
+      "detail": "speedup effective 4.02x, pooled 4.14x (252.3 ms -> 61.3 ms); groups: jittered_sampling=4.021x (pass), multirate_burst_sampling=4.245x (pass)",
+      "timing_groups": {
+        "jittered_sampling": {
+          "cases": 3,
+          "speedup": 4.021,
+          "baseline_ms": 119.626,
+          "solution_ms": 29.717,
+          "passed": true
+        },
+        "multirate_burst_sampling": {
+          "cases": 3,
+          "speedup": 4.245,
+          "baseline_ms": 133.652,
+          "solution_ms": 31.608,
+          "passed": true
+        }
+      }
+    },
+    {
+      "id": "mincost-circulation-potentials",
+      "track": "graph-combinatorial",
+      "verdict": "valid",
+      "certificate_passed": true,
+      "effective_speedup": 7.757,
+      "time_saved_pct": 87.1,
+      "solved_at_2x": true,
+      "pooled_speedup": 11.273,
+      "iqr_speedup": 0.733,
+      "round_speedups": [
+        10.818,
+        11.551,
+        14.138,
+        11.55,
+        9.178,
+        10.857,
+        11.273
+      ],
+      "baseline_ms": 478.1,
+      "solution_ms": 41.94,
+      "best_known_speedup": 11.563,
+      "pct_of_best_known": 83.7,
+      "new_best_known": false,
+      "detail": "speedup effective 7.76x, pooled 11.27x (478.1 ms -> 41.9 ms); groups: time_expanded_logistics=7.757x (pass), congested_hub_routing=15.437x (pass)",
+      "timing_groups": {
+        "time_expanded_logistics": {
+          "speedup": 7.757
+        },
+        "congested_hub_routing": {
+          "speedup": 15.437
+        }
+      }
+    },
+    {
+      "id": "multichannel-block-toeplitz-solve",
+      "track": "sequence-matrix-kernels",
+      "verdict": "valid",
+      "certificate_passed": true,
+      "effective_speedup": 15.72,
+      "time_saved_pct": 93.6,
+      "solved_at_2x": true,
+      "pooled_speedup": 20.133,
+      "iqr_speedup": 2.138,
+      "round_speedups": [
+        20.133,
+        13.936,
+        19.855,
+        22.611,
+        23.973,
+        21.706,
+        19.568
+      ],
+      "baseline_ms": 754.03,
+      "solution_ms": 37.1,
+      "best_known_speedup": 31.248,
+      "pct_of_best_known": 80.0,
+      "new_best_known": false,
+      "detail": "speedup effective 15.72x, pooled 20.13x (754.0 ms -> 37.1 ms); groups: broadband_cross_coupled=15.720x (pass), narrowband_resonant_array=26.083x (pass)",
+      "timing_groups": {
+        "broadband_cross_coupled": {
+          "cases": 3,
+          "speedup": 15.72,
+          "baseline_ms": 313.118,
+          "solution_ms": 19.479,
+          "passed": true
+        },
+        "narrowband_resonant_array": {
+          "cases": 3,
+          "speedup": 26.083,
+          "baseline_ms": 457.22,
+          "solution_ms": 17.029,
+          "passed": true
+        }
+      }
+    },
+    {
+      "id": "multiscale-matern-gp-loglik",
+      "track": "signal-statistics",
+      "verdict": "valid",
+      "certificate_passed": true,
+      "effective_speedup": 11.425,
+      "time_saved_pct": 91.2,
+      "solved_at_2x": true,
+      "pooled_speedup": 12.383,
+      "iqr_speedup": 4.012,
+      "round_speedups": [
+        12.136,
+        13.481,
+        16.877,
+        17.689,
+        9.469,
+        9.349,
+        12.383
+      ],
+      "baseline_ms": 166.12,
+      "solution_ms": 12.66,
+      "best_known_speedup": 19.972,
+      "pct_of_best_known": 81.3,
+      "new_best_known": false,
+      "detail": "speedup effective 11.43x, pooled 12.38x (166.1 ms -> 12.7 ms); groups: bursty_microclusters=13.595x (pass), multiscale_wide_dynamic=11.425x (pass)",
+      "timing_groups": {
+        "bursty_microclusters": {
+          "cases": 3,
+          "speedup": 13.595,
+          "baseline_ms": 81.538,
+          "solution_ms": 6.332,
+          "passed": true
+        },
+        "multiscale_wide_dynamic": {
+          "cases": 3,
+          "speedup": 11.425,
+          "baseline_ms": 89.985,
+          "solution_ms": 6.344,
+          "passed": true
+        }
+      }
+    }
+  ],
+  "provenance": {
+    "unchanged_tasks_from": "archive_v0.6/blind__antigravity__gemini-4-neon__xhigh.json",
+    "original_evaluated_at": "2026-12-17T21:03:56Z",
+    "additional_tasks_evaluated_at": {
+      "certified-asymmetric-uot": "2026-12-18T05:21:34Z",
+      "irregular-weighted-trend-filtering": "2026-12-18T05:21:37Z"
+    }
+  }
+}

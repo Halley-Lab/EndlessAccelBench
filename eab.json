@@ -1,5 +1,5 @@
 {
-  "suite_version": "v0.7",
+  "suite_version": "v0.8",
   "maintainers": ["@jweihe", "@Cbphcr", "@Estrellajer"],
   "scoring": {
     "noise_floor_speedup": 1.05,

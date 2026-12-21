@@ -49,10 +49,11 @@ def task_prompt(rec: ProblemRecord) -> str:
         "- Allowed imports: Python math/collections stdlib (`math`, `cmath`, `random`, `fractions`, `decimal`, "
         "`itertools`, `functools`, `collections` including `namedtuple`/`deque`, `heapq`, `bisect`, `array`, `statistics`), "
         "`numpy`, `scipy`, `torch`.\n"
-        "- Disallowed: `class` definitions, decorators (`@lru_cache`, `@njit`), Cython/Numba/ctypes/JIT/C extensions, "
-        "file or OS I/O, threads/multiprocessing, string `.format()`, private (`_attr`) attribute access, or mutating "
-        "object attributes. Execution runs single-threaded (`OMP/MKL/OPENBLAS_NUM_THREADS=1`) in a fresh module "
-        "namespace per timing round.\n"
+        "- Disallowed: `class` definitions, `with` / `async` / `global` statements, decorators (`@lru_cache`, `@njit`), "
+        "Cython/Numba/ctypes/JIT/C extensions, private submodules (`numpy._core`, `scipy._lib`, `numpy.lib`), "
+        "file or OS I/O, threads/multiprocessing, string `.format()`, private (`_attr`) attribute access, mutating "
+        "object attributes, or modules exceeding 25,000 Python AST nodes. Execution runs single-threaded "
+        "(`OMP/MKL/OPENBLAS_NUM_THREADS=1`) in a fresh module namespace per timing round.\n"
         'Reply with one JSON object: `{"id": "' + rec.id + '", "code": "<full python module source>"}`.',
     ]
     return "\n\n".join(parts) + "\n"

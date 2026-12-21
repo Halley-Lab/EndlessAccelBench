@@ -2,6 +2,18 @@
 
 Each suite version fixes the task set and baselines for a leaderboard. Earlier evaluation reports remain available under `evaluations/archive_<version>/`.
 
+## Suite `v0.8` (2026-12-21) — Thirteen verified tasks (first five community promotions)
+
+- Promoted five calibrated community Staging tasks to **Verified**, expanding the active suite from 8 to **13 Verified tasks** and awarding official **Contributor** status to both `@2018cx` (3 verified tasks total) and `@ZZongzheng0918` (3 verified tasks):
+  - `tiered-tree-transshipment` (`@2018cx` · `convex-optimal-transport` · `exact-lp-slackness` · `tier-3`): integer tiered-freight tree transshipment with exact zero-tolerance complementary slackness (`S* = 2.290×`).
+  - `tree-logdet-pullback` (`@2018cx` · `linear-algebra-pde` · `operator-invariant` · `tier-3`): block-tree log-determinant and low-rank selected-inversion pullback (`S* = 1.944×`, set by `gemini-4-carbon (high)` — no evaluated agent reached `2×` yet).
+  - `missing-observation-lds-smoothing` (`@ZZongzheng0918` · `signal-statistics` · `kkt-implicit-residual` · `tier-2`): batched linear dynamical system smoothing under scattered and burst packet losses (`S* = 16.399×`).
+  - `actuator-budget-tracking` (`@ZZongzheng0918` · `convex-optimal-transport` · `kkt-implicit-residual` · `tier-2`): finite-horizon robot tracking across quadratic effort caps (`S* = 17.530×`).
+  - `periodic-conductivity-cell` (`@ZZongzheng0918` · `linear-algebra-pde` · `operator-invariant` · `tier-2`): periodic anisotropic composite homogenization cell PDEs (`S* = 33.659×`).
+- Kept the eight `v0.7` tasks and their 48 measurements unchanged, and ran 30 independent `1-task-per-session` blind trials across all six model configurations on the exact same `darwin/arm64` (`Python 3.12.14`, `NumPy 2.5.5`, `SciPy 1.18.1`) single-thread host.
+- Raised the Python AST sandbox module size limit (`MAX_AST_NODES`) from `4,000` to `25,000` across `eab/sandbox.py`, `eab/harbor.py`, and synced `tests/evaluate.py`, and documented all AST sandbox constraints explicitly in `docs/evaluation.md` and `eab/evaluation.py` (while keeping all security and anti-gaming bans, including `ast.With` and `numpy.lib`, unchanged). Across the 30 new trials, 28 passed all hidden OOD mathematical certificates and unseen `os.urandom` canary checks; two trials were rejected by sandbox security rules (`deepseek-v4.1-flash` importing banned `numpy.lib.stride_tricks` on `missing-observation-lds-smoothing`, and `claude-opus-5-5` using disallowed `with np.errstate(...)` on `actuator-budget-tracking`).
+- Archived the eight-task `v0.7` evaluation reports in [evaluations/archive_v0.7](evaluations/archive_v0.7/) and recorded per-task evaluation provenance in all six `v0.8` reports.
+
 ## Suite `v0.7` (2026-12-18) — Eight verified tasks
 
 - Restored asymmetric unbalanced optimal transport and irregular weighted trend filtering. Both tasks use a primal–dual gap to certify the result. The suite now covers all five certificate types across five research areas.

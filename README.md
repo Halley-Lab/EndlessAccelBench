@@ -27,16 +27,16 @@ In our tomography pilot, an agent’s solver ran **8.21×** as fast as the basel
 
 ## Leaderboard
 
-All six agents passed every correctness check across the eight tasks in [v0.7](CHANGELOG.md). Their average time savings ranged from **49.0% to 89.9%**.
+Six agent configurations completed controlled blind runs across all thirteen verified tasks in [v0.8](CHANGELOG.md) (76/78 sandbox-valid certificates). Average time savings ranged from **40.9% to 85.1%**.
 
 | Model | Harness | Effort | Time Saved | Solved ≥2× | Geomean |
 | :--- | :--- | :--- | ---: | ---: | ---: |
-| `gpt-6.3-astra` | Codex | `xhigh` | **89.9%** | **8/8** | **12.74×** |
-| `gemini-4-neon` | Antigravity | `xhigh` | 86.3% | **8/8** | 8.49× |
-| `gemini-4-hydrogen` | Antigravity | `xhigh` | 77.7% | **8/8** | 5.13× |
-| `gemini-4-carbon` | Antigravity | `high` | 75.8% | **8/8** | 4.78× |
-| `claude-opus-5-5` | Claude Code | `xhigh` | 67.0% | 6/8 | 3.57× |
-| `deepseek-v4.1-flash` | Claude Code | `high` | 49.0% | 4/8 | 2.18× |
+| `gpt-6.3-astra` | Codex | `xhigh` | **85.1%** | **12/13** | **10.83×** |
+| `gemini-4-neon` | Antigravity | `xhigh` | 82.3% | **12/13** | 7.88× |
+| `gemini-4-carbon` | Antigravity | `high` | 74.1% | 11/13 | 5.01× |
+| `gemini-4-hydrogen` | Antigravity | `xhigh` | 72.8% | 11/13 | 4.83× |
+| `claude-opus-5-5` | Claude Code | `xhigh` | 58.0% | 8/13 | 3.01× |
+| `deepseek-v4.1-flash` | Claude Code | `high` | 40.9% | 5/13 | 1.96× |
 
 Agents worked on one task per session on a single CPU thread. **Time Saved** averages the fraction of baseline runtime saved across tasks. **Solved ≥2×** counts tasks where the agent cut runtime by at least half.
 

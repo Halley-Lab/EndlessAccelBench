@@ -27,11 +27,11 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 class TestEndlessAccelBench(unittest.TestCase):
-    def test_eight_verified_seed_tasks_cover_five_tracks_and_all_certificates(self) -> None:
+    def test_thirteen_verified_tasks_cover_five_tracks_and_all_certificates(self) -> None:
         dirs = discover_problem_dirs(REPO_ROOT)
         lifecycle = lifecycle_by_problem(REPO_ROOT)
         verified = {pid for pid, entry in lifecycle.items() if entry["status"] == "active"}
-        self.assertEqual(len(verified), 8)
+        self.assertEqual(len(verified), 13)
         # New task directories enter Staging until a maintainer verifies them.
         self.assertLessEqual(verified, {tdir.name for tdir in dirs})
         tracks_seen = set()
@@ -128,8 +128,8 @@ class TestEndlessAccelBench(unittest.TestCase):
                 ignore=shutil.ignore_patterns(".venv", "_site", "__pycache__", "*.egg-info", ".git"),
             )
             snap = load_benchmark_snapshot(work)
-            self.assertEqual(snap["suite_version"], "v0.7")
-            self.assertEqual(snap["counts"]["active"], 8)
+            self.assertEqual(snap["suite_version"], "v0.8")
+            self.assertEqual(snap["counts"]["active"], 13)
             self.assertEqual(snap["counts"]["tracks_covered"], 5)
             self.assertEqual(snap["counts"]["retired"], 1)
             self.assertGreaterEqual(len(snap["leaderboards"]["models"]), 2)
@@ -146,7 +146,7 @@ class TestEndlessAccelBench(unittest.TestCase):
             # Export active release and verify oracle `solution/solution.*` is stripped
             rel_dir = Path(tmp) / "release"
             manifest = export_release(work, rel_dir)
-            self.assertEqual(manifest["active_exported"], 8)
+            self.assertEqual(manifest["active_exported"], 13)
             self.assertEqual(manifest["retired_excluded"], 1)
             self.assertFalse((rel_dir / "tasks" / "near-coincident-sinkhorn-divergence-v2").exists())
             for tdir in (rel_dir / "tasks").iterdir():
@@ -168,11 +168,11 @@ class TestEndlessAccelBench(unittest.TestCase):
             life_path.write_text(json.dumps(life, indent=2) + "\n", encoding="utf-8")
 
             snap2 = load_benchmark_snapshot(work)
-            self.assertEqual(snap2["counts"]["active"], 7)
+            self.assertEqual(snap2["counts"]["active"], 12)
             self.assertEqual(snap2["counts"]["retired"], 2)
             rel_dir2 = Path(tmp) / "release2"
             manifest2 = export_release(work, rel_dir2)
-            self.assertEqual(manifest2["active_exported"], 7)
+            self.assertEqual(manifest2["active_exported"], 12)
             self.assertEqual(manifest2["retired_excluded"], 2)
             self.assertFalse((rel_dir2 / "tasks" / "multichannel-block-toeplitz-solve").exists())
 

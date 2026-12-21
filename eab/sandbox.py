@@ -73,7 +73,7 @@ SAFE_BUILTIN_NAMES = (
     "OverflowError", "RuntimeError", "StopIteration", "TypeError", "ValueError", "ZeroDivisionError",
 )
 
-MAX_AST_NODES = 4000
+MAX_AST_NODES = 25000
 MIN_RECORD_STEP = 1.10
 MIN_FIRST_RECORD_SPEEDUP = 1.20
 MIN_BASELINE_BATCH_S = 0.015

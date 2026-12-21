@@ -71,6 +71,46 @@
       "reviewer": "@jweihe",
       "reason": "Two-round baseline-relay exemplar graduated from the seed pilot (Round 1: 15.11× double-double Schur-Newton over baseline; Round 2: another 10.331× = 156.1× cumulative speedup); archived during OT track deduplication alongside certified-asymmetric-uot and capacitated-hub-assignment-potentials.",
       "date": "2026-12-20T18:00:00Z"
+    },
+    {
+      "id": "actuator-budget-tracking",
+      "action": "verify",
+      "tier": "tier-2",
+      "reviewer": "@jweihe",
+      "note": "Community promotion (@ZZongzheng0918, PR #8): finite-horizon robot tracking across quadratic actuator effort budgets with KKT primal-dual residual certificate and sparse-to-banded Newton continuation baseline; calibrated across 6 blind agent configurations (Empirical Oracle 17.53×, DeepSeek baseline screen 1.27×, 2/4 model families >= 85% Time Saved).",
+      "date": "2026-12-21T09:40:00Z"
+    },
+    {
+      "id": "missing-observation-lds-smoothing",
+      "action": "verify",
+      "tier": "tier-2",
+      "reviewer": "@jweihe",
+      "note": "Community promotion (@ZZongzheng0918, PR #6): batched time-varying linear dynamical system fixed-interval smoothing under scattered and burst packet losses with KKT stationarity certificate and banded Cholesky baseline; calibrated across 6 blind agent configurations (Empirical Oracle 16.40×, 2/4 model families >= 85% Time Saved).",
+      "date": "2026-12-21T09:40:00Z"
+    },
+    {
+      "id": "periodic-conductivity-cell",
+      "action": "verify",
+      "tier": "tier-2",
+      "reviewer": "@jweihe",
+      "note": "Community promotion (@ZZongzheng0918, PR #10): periodic anisotropic composite homogenization cell PDEs with flux-balance and energy-error bound certificate and constant-coefficient FFT-PCG baseline; calibrated across 6 blind agent configurations (Empirical Oracle 33.66×, DeepSeek 6.63× / 84.9% via exact line-coarse preconditioner, 2/4 model families >= 85% Time Saved).",
+      "date": "2026-12-21T09:40:00Z"
+    },
+    {
+      "id": "tiered-tree-transshipment",
+      "action": "verify",
+      "tier": "tier-3",
+      "reviewer": "@jweihe",
+      "note": "Community promotion (@2018cx): exact integer tiered-freight tree transshipment with zero-tolerance primal-dual complementary slackness certificate and vectorized slope-trick DP baseline; calibrated across 6 blind agent configurations (Empirical Oracle 2.29×, DeepSeek 1.35×, 0/4 model families >= 85% Time Saved).",
+      "date": "2026-12-21T09:40:00Z"
+    },
+    {
+      "id": "tree-logdet-pullback",
+      "action": "verify",
+      "tier": "tier-3",
+      "reviewer": "@jweihe",
+      "note": "Community promotion (@2018cx): block-tree log-determinant and low-rank selected-inversion pullback with exact clique-reconstruction certificate and vectorized tree-contraction baseline; calibrated across 6 blind agent configurations (Empirical Oracle 1.94×, DeepSeek 1.08×, 0/4 model families >= 85% Time Saved).",
+      "date": "2026-12-21T09:40:00Z"
     }
   ]
 }

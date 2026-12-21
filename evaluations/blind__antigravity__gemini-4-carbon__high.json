@@ -1,9 +1,9 @@
 {
   "benchmark": "EndlessAccelBench: Agents' Endless Acceleration on Certified Algorithmic Problems",
-  "suite_version": "v0.7",
+  "suite_version": "v0.8",
   "eab_version": "0.1.0",
   "source": "eab-eval",
-  "evaluated_at": "2026-12-18T05:21:44Z",
+  "evaluated_at": "2026-12-21T09:39:54Z",
   "environment": {
     "system": "darwin",
     "arch": "arm64",
@@ -16,20 +16,62 @@
   "harness": "antigravity",
   "reasoning_effort": "high",
   "summary": {
-    "active_problems": 8,
-    "certificate_passed": 8,
+    "active_problems": 13,
+    "certificate_passed": 13,
     "valid_rate": 1.0,
-    "time_saved_pct": 75.8,
-    "solved_at_2x": 8,
-    "solved_at_2x_pct": 100.0,
-    "geomean_speedup": 4.784,
-    "valid_geomean_speedup": 4.784,
-    "peak_speedup": 9.941,
-    "log_progress_pct": 73.6,
-    "limit_proximity_pct": 73.6,
-    "new_limits_set": 2
+    "time_saved_pct": 74.1,
+    "solved_at_2x": 11,
+    "solved_at_2x_pct": 84.6,
+    "geomean_speedup": 5.008,
+    "valid_geomean_speedup": 5.008,
+    "peak_speedup": 11.914,
+    "log_progress_pct": 83.8,
+    "limit_proximity_pct": 83.8,
+    "new_limits_set": 7
   },
   "results": [
+    {
+      "id": "actuator-budget-tracking",
+      "track": "convex-optimal-transport",
+      "verdict": "valid",
+      "certificate_passed": true,
+      "effective_speedup": 11.632,
+      "time_saved_pct": 91.4,
+      "solved_at_2x": true,
+      "pooled_speedup": 13.137,
+      "iqr_speedup": 0.15,
+      "round_speedups": [
+        12.534,
+        12.988,
+        13.337,
+        13.038,
+        13.138,
+        13.137,
+        13.382
+      ],
+      "baseline_ms": 121.89,
+      "solution_ms": 9.44,
+      "best_known_speedup": 1.0,
+      "pct_of_best_known": 100.0,
+      "new_best_known": true,
+      "detail": "speedup effective 11.63x, pooled 13.14x (121.9 ms -> 9.4 ms); groups: short-sweep=11.632x (pass), long-sweep=14.407x (pass)",
+      "timing_groups": {
+        "short-sweep": {
+          "cases": 3,
+          "speedup": 11.632,
+          "baseline_ms": 53.639,
+          "solution_ms": 4.653,
+          "passed": true
+        },
+        "long-sweep": {
+          "cases": 3,
+          "speedup": 14.407,
+          "baseline_ms": 68.211,
+          "solution_ms": 4.711,
+          "passed": true
+        }
+      }
+    },
     {
       "id": "capacitated-hub-assignment-potentials",
       "track": "convex-optimal-transport",
@@ -275,6 +317,48 @@
       }
     },
     {
+      "id": "missing-observation-lds-smoothing",
+      "track": "signal-statistics",
+      "verdict": "valid",
+      "certificate_passed": true,
+      "effective_speedup": 10.917,
+      "time_saved_pct": 90.8,
+      "solved_at_2x": true,
+      "pooled_speedup": 11.572,
+      "iqr_speedup": 0.286,
+      "round_speedups": [
+        12.578,
+        11.534,
+        11.675,
+        11.921,
+        11.389,
+        11.572,
+        9.918
+      ],
+      "baseline_ms": 554.46,
+      "solution_ms": 47.34,
+      "best_known_speedup": 1.0,
+      "pct_of_best_known": 100.0,
+      "new_best_known": true,
+      "detail": "speedup effective 10.92x, pooled 11.57x (554.5 ms -> 47.3 ms); groups: scattered=12.565x (pass), bursts=10.917x (pass)",
+      "timing_groups": {
+        "scattered": {
+          "cases": 3,
+          "speedup": 12.565,
+          "baseline_ms": 263.558,
+          "solution_ms": 20.873,
+          "passed": true
+        },
+        "bursts": {
+          "cases": 3,
+          "speedup": 10.917,
+          "baseline_ms": 281.241,
+          "solution_ms": 26.147,
+          "passed": true
+        }
+      }
+    },
+    {
       "id": "multichannel-block-toeplitz-solve",
       "track": "sequence-matrix-kernels",
       "verdict": "valid",
@@ -357,14 +441,139 @@
           "passed": true
         }
       }
+    },
+    {
+      "id": "periodic-conductivity-cell",
+      "track": "linear-algebra-pde",
+      "verdict": "valid",
+      "certificate_passed": true,
+      "effective_speedup": 11.914,
+      "time_saved_pct": 91.6,
+      "solved_at_2x": true,
+      "pooled_speedup": 12.365,
+      "iqr_speedup": 1.043,
+      "round_speedups": [
+        13.722,
+        12.259,
+        13.459,
+        12.248,
+        12.211,
+        13.291,
+        12.365
+      ],
+      "baseline_ms": 134.58,
+      "solution_ms": 10.81,
+      "best_known_speedup": 1.0,
+      "pct_of_best_known": 100.0,
+      "new_best_known": true,
+      "detail": "speedup effective 11.91x, pooled 12.37x (134.6 ms -> 10.8 ms); groups: horizontal=11.914x (pass), vertical=13.342x (pass)",
+      "timing_groups": {
+        "horizontal": {
+          "cases": 3,
+          "speedup": 11.914,
+          "baseline_ms": 65.048,
+          "solution_ms": 5.553,
+          "passed": true
+        },
+        "vertical": {
+          "cases": 3,
+          "speedup": 13.342,
+          "baseline_ms": 70.036,
+          "solution_ms": 5.189,
+          "passed": true
+        }
+      }
+    },
+    {
+      "id": "tiered-tree-transshipment",
+      "track": "convex-optimal-transport",
+      "verdict": "valid",
+      "certificate_passed": true,
+      "effective_speedup": 1.545,
+      "time_saved_pct": 35.3,
+      "solved_at_2x": false,
+      "pooled_speedup": 1.626,
+      "iqr_speedup": 0.024,
+      "round_speedups": [
+        1.626,
+        1.643,
+        1.619,
+        1.601,
+        1.654
+      ],
+      "baseline_ms": 196.16,
+      "solution_ms": 120.09,
+      "best_known_speedup": 1.0,
+      "pct_of_best_known": 100.0,
+      "new_best_known": true,
+      "detail": "speedup effective 1.54x, pooled 1.63x (196.2 ms -> 120.1 ms); groups: spot=1.715x (pass), contract=1.545x (pass)",
+      "timing_groups": {
+        "spot": {
+          "cases": 6,
+          "speedup": 1.715,
+          "baseline_ms": 92.75,
+          "solution_ms": 53.312,
+          "passed": true
+        },
+        "contract": {
+          "cases": 6,
+          "speedup": 1.545,
+          "baseline_ms": 105.046,
+          "solution_ms": 66.983,
+          "passed": true
+        }
+      }
+    },
+    {
+      "id": "tree-logdet-pullback",
+      "track": "linear-algebra-pde",
+      "verdict": "valid",
+      "certificate_passed": true,
+      "effective_speedup": 1.944,
+      "time_saved_pct": 48.6,
+      "solved_at_2x": false,
+      "pooled_speedup": 1.96,
+      "iqr_speedup": 0.107,
+      "round_speedups": [
+        2.047,
+        1.937,
+        1.96,
+        1.939,
+        2.117
+      ],
+      "baseline_ms": 176.22,
+      "solution_ms": 90.98,
+      "best_known_speedup": 1.0,
+      "pct_of_best_known": 100.0,
+      "new_best_known": true,
+      "detail": "speedup effective 1.94x, pooled 1.96x (176.2 ms -> 91.0 ms); groups: branching=1.944x (pass), spine=1.960x (pass)",
+      "timing_groups": {
+        "branching": {
+          "cases": 3,
+          "speedup": 1.944,
+          "baseline_ms": 78.284,
+          "solution_ms": 40.352,
+          "passed": true
+        },
+        "spine": {
+          "cases": 3,
+          "speedup": 1.96,
+          "baseline_ms": 97.999,
+          "solution_ms": 50.738,
+          "passed": true
+        }
+      }
     }
   ],
   "provenance": {
-    "unchanged_tasks_from": "archive_v0.6/blind__antigravity__gemini-4-carbon__high.json",
-    "original_evaluated_at": "2026-12-17T21:04:49Z",
+    "unchanged_tasks_from": "archive_v0.7/blind__antigravity__gemini-4-carbon__high.json",
+    "original_evaluated_at": "2026-12-18T05:21:44Z",
     "additional_tasks_evaluated_at": {
-      "certified-asymmetric-uot": "2026-12-18T05:21:41Z",
-      "irregular-weighted-trend-filtering": "2026-12-18T05:21:44Z"
+      "actuator-budget-tracking": "2026-12-21T09:39:46Z",
+      "missing-observation-lds-smoothing": "2026-12-21T09:37:49Z",
+      "periodic-conductivity-cell": "2026-12-21T09:39:47Z",
+      "tiered-tree-transshipment": "2026-12-21T09:39:49Z",
+      "tree-logdet-pullback": "2026-12-21T09:39:54Z"
     }
   }
 }

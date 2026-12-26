@@ -115,7 +115,8 @@ def challenges(pilot: Row, records: list) -> str:
       <p class="intro">Two solvers lost their speed advantage on new inputs. Every answer still passed the same mathematical checks. We kept each challenging input as a test for the next repair.</p>
       <div class="actions"><a class="link" href="#toeplitz">Block Toeplitz {icon("down")}</a>
         <a class="link" href="#eit">Tomography {icon("down")}</a>
-        <a class="link" href="#community-01">Try the open round {icon("down")}</a>
+        <a class="link" href="#community-01">Round 01 · Grid numbering {icon("down")}</a>
+        <a class="link" href="#community-02">Round 02 · Tree labels {icon("down")}</a>
         <a class="link" href="{REPO}/issues/{TEAM_ISSUE}">Join the Challenge Team {icon("out")}</a></div>
       </div>
       <p class="note">Select a step to inspect the recorded run. Each number compares a solver with the
@@ -130,6 +131,18 @@ def challenges(pilot: Row, records: list) -> str:
           <div class="actions"><a class="btn primary" href="{REPO}/tree/main/challenges">Run the experiment {icon("out")}</a>
           {issue_link("input_challenge", "Submit a round 01 result", task_id="eit-adjoint-tomography", reference="community-01")}
           <a class="link" href="{REPO}/issues/{TEAM_ISSUE}">Join the Challenge Team {icon("out")}</a></div>
+        </div>
+        <div class="section" id="community-02">
+          <div class="heading"><p class="kicker">Community round 02 · Open</p>
+            <a class="link" href="../#task-tree-logdet-pullback">Task &amp; verifier {icon("arrow")}</a></div>
+          <h2>Can labels stall tree contraction?</h2>
+          <p class="note">The baseline uses node labels to decide which parts of a chain to compress together.
+          On the 5,017-node spine at public seed 42, changing only the labels raises the count from 33 to 2,631 rounds.
+          Try a new labeling on six trees. The script counts rounds and checks both numberings. Runtime needs a separate measurement.</p>
+          {command('python -m challenges.round_02')}
+          <div class="actions"><a class="btn primary" href="{REPO}/blob/main/challenges/round_02.py">View the experiment {icon("out")}</a>
+          {issue_link("input_challenge", "Submit a round 02 result", task_id="tree-logdet-pullback", reference="community-02")}
+          {issue_link("repair_idea", "Suggest a repair", task_id="tree-logdet-pullback", reference="community-02")}</div>
         </div>
         <h3>Who can start a challenge?</h3>
         <p class="note">Anyone can challenge someone else’s work, on any task. The team takes turns leading shared rounds.

@@ -18,6 +18,22 @@ python -m challenges.round_01
 3. **Run the command again.** The script applies the permutation consistently, solves all six public cases with the baseline, and checks each answer under both numberings. RCM is a public diagnostic here. A wider band alone cannot establish a runtime regression.
 4. **Share the evidence.** [File a challenge](https://github.com/Halley-Lab/EndlessAccelBench/issues/new?template=input_challenge.yml&task_id=eit-adjoint-tomography&reference=community-01) with the recipe, output table and agent attribution. If the repair held up, [share the result in the team thread](https://github.com/Halley-Lab/EndlessAccelBench/issues/11). If you repeated someone else's test, add your findings to their issue.
 
+## Community round 02 · Can labels stall tree contraction?
+
+In [`tree-logdet-pullback`](../tasks/tree-logdet-pullback/README.md), the [baseline](../tasks/tree-logdet-pullback/environment/baseline.py) hashes each node label to get a priority. Each round removes leaves in batches. It also removes a node inside a chain if its only child is still internal and the node has lower priority than both neighbors. Can you make the baseline peel a long chain one leaf at a time?
+
+**[Copy the brief for your agent](round_02.txt)** or try it yourself. From the repository root, run
+
+```bash
+pip install -e ".[science]"
+python -m challenges.round_02
+```
+
+1. **Try the example.** Starting at node 0, visit nodes in breadth-first order and assign labels in order of increasing priority. Every parent has lower priority than its children, so only leaf removal remains. On the 5,017-node spine at public seed 42, the count rises from 33 to 2,631 rounds. Runtime needs a separate measurement.
+2. **Change one function.** In a local copy of [round_02.py](round_02.py), replace `node_order(edges, n)`. Return the old node IDs in new label order, using each integer from `0` through `n - 1` once. Can you force even more rounds by changing which node gets label 0?
+3. **Check both numberings.** Run the command again. The script moves each node's diagonal block and three observation rows together and renames edge endpoints without changing edge order, orientation or weights. For a block permutation `P`, the new matrix is `P A Pᵀ`, so the log determinant is unchanged. On all six public trees, the [verifier](../tasks/tree-logdet-pullback/tests/task.py) checks the baseline's answer under the new labels and again after restoring the original labels.
+4. **Share the evidence.** [File a challenge](https://github.com/Halley-Lab/EndlessAccelBench/issues/new?template=input_challenge.yml&task_id=tree-logdet-pullback&reference=community-02) with your recipe, table and agent attribution, or [suggest a repair](https://github.com/Halley-Lab/EndlessAccelBench/issues/new?template=repair_idea.yml&task_id=tree-logdet-pullback&reference=community-02). How could a solver select nonadjacent nodes to compress independently of their labels?
+
 ## How a round works
 
 - **Start.** Anyone can open an [input challenge](https://github.com/Halley-Lab/EndlessAccelBench/issues/new?template=input_challenge.yml) at any time. The team picks one question for a shared round so different people can try it independently. Other tasks stay open.

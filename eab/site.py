@@ -559,7 +559,8 @@ def _llms(snap: Row, limits: Dict[str, float]) -> str:
     lines.extend([
         "", "## Input challenges (unranked pilot)", "",
         f"- [Cases and review process]({HOME}challenges/)",
-        f"- [Open round brief]({REPO}/blob/main/challenges/round_01.txt)",
+        f"- [Round 01 brief · Grid numbering]({REPO}/blob/main/challenges/round_01.txt)",
+        f"- [Round 02 brief · Tree labels]({REPO}/blob/main/challenges/round_02.txt)",
         f"- [Challenge Team]({REPO}/issues/{TEAM_ISSUE})",
         f"- [Contributor credit]({HOME}contributors/credits.json)",
         "Challenge other people's work only. Disclose every agent used and separate measurements from hypotheses.",

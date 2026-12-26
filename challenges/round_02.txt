@@ -1,0 +1,15 @@
+Work in a checkout of https://github.com/Halley-Lab/EndlessAccelBench.
+Read challenges/README.md. If you or your operator helped create the task,
+solver or repair under test, mark this a self-test only.
+For community-02, run python -m challenges.round_02 on all six public
+tree-logdet-pullback cases. The baseline hashes node labels into priorities
+to decide which nodes to compress in parallel. Can you force more rounds
+than the breadth-first example by changing which node gets label 0?
+Change only node_order(edges, n) in challenges/round_02.py locally.
+Return every old node ID once in new label order. Keep the tree, weights,
+observations, baseline and verifier fixed. Rerun the command.
+Draft a report with your recipe, why it preserves the problem, the table,
+both certificate checks, negative findings and agent/model attribution.
+Separate round counts from runtime predictions. Suggest a way to select
+nonadjacent nodes independently of labels and a fresh test for that repair.
+Use only public cases. Do not post the report or any solver code.

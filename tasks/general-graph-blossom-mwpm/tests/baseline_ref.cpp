@@ -595,7 +595,7 @@ struct BlossomSolver {
             while (p >= 0 && out_id[p] < 0) p = blossom_parent[p];
             sol.blossom_parent[v] = (p < 0) ? -1 : (n + out_id[p]);
             const int64_t zs = (p < 0) ? 0 : z_pref[out_id[p]];
-            sol.y4[v] = (y2[v] << 1) - zs;
+            sol.y4[v] = 2 * y2[v] - zs;
         }
         int64_t total_cost = 0;
         for (int32_t e = 0; e < m; ++e) if (mate[inst.u[e]] == inst.v[e]) total_cost += inst.w[e];

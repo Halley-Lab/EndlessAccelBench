@@ -196,6 +196,18 @@ def _within(residual, tolerance):
     return math.isfinite(residual) and math.isfinite(tolerance) and residual <= tolerance
 
 
+def _within_fro(diff, limit):
+    if not (math.isfinite(limit) and limit >= 0.0 and np.all(np.isfinite(diff))):
+        return False
+    scale = float(np.max(np.abs(diff))) if diff.size else 0.0
+    if not _within(scale, limit):
+        return False
+    if scale == 0.0:
+        return True
+    rel_norm = float(np.linalg.norm(diff / scale))
+    return math.isfinite(rel_norm) and rel_norm > 0.0 and _within(scale, limit / rel_norm)
+
+
 def verify(inp, out, ref_out):
     """Reference-free nonlinear PDE-adjoint KKT stationarity & exact second-order Hessian probe certificate."""
     _ = ref_out
@@ -226,7 +238,7 @@ def verify(inp, out, ref_out):
         return False
     if not (np.all(np.isfinite(theta)) and np.all(np.isfinite(Z)) and np.all(np.isfinite(pred_Y))):
         return False
-    if float(np.max(np.abs(theta))) > 25.0 or not math.isfinite(np.linalg.norm(Z)):
+    if float(np.max(np.abs(theta))) > 25.0 or float(np.max(np.abs(Z))) > 1e100 or float(np.max(np.abs(pred_Y))) > 1e100:
         return False
 
     # 1. Exact forward & adjoint PDE solve at candidate theta* (single sparse LU factorization!)
@@ -238,7 +250,7 @@ def verify(inp, out, ref_out):
 
     # Electrode forward prediction consistency
     y_scale = float(np.linalg.norm(MU)) + 1e-12
-    if not _within(np.linalg.norm(pred_Y - MU), 1e-9 * y_scale):
+    if not _within_fro(pred_Y - MU, 1e-9 * y_scale):
         return False
 
     R = MU - Y
@@ -280,12 +292,16 @@ def verify(inp, out, ref_out):
         ds1 = np.sum(GdU * GL + GU * GdL, axis=1)
         HZ[:, j] = -(Phi.T @ (c_face * (xi * s1 + ds1))) + (lam_L @ vj)
 
+    if not np.all(np.isfinite(HZ)):
+        return False
     w_scale = float(np.linalg.norm(W)) + 1e-12
-    if not np.all(np.isfinite(HZ)) or not _within(np.linalg.norm(HZ - W), 1e-7 * w_scale):
+    if not _within_fro(HZ - W, 1e-7 * w_scale):
         return False
 
-    # Positive curvature check along probe columns Z^T H Z > 0
-    quad = np.sum(Z * HZ, axis=0)
+    # Positive curvature check along probe columns Z^T H Z > 0 (overflow-safe sign via column scaling)
+    z_scale = np.maximum(np.max(np.abs(Z), axis=0), 1.0)
+    hz_scale = np.maximum(np.max(np.abs(HZ), axis=0), 1.0)
+    quad = np.sum((Z / z_scale) * (HZ / hz_scale), axis=0)
     return bool(np.all(np.isfinite(quad)) and np.all(quad > 0.0))
 
 

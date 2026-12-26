@@ -92,8 +92,12 @@ def _make_coulomb_instance(seed, n, m, regime, d_scale):
         raise ValueError("Expected one coordinate, weight, ridge and m RHS values per site")
     if not all(np.isfinite(a).all() for a in (x, g, d, Y)) or not np.isfinite(h):
         raise ValueError("All site data must be finite")
-    if h <= 0.0 or np.any(g <= 0.0) or np.any(d <= 0.0):
-        raise ValueError("Smoothing length, weights and ridge entries must be positive")
+    if not (
+        1e-6 <= h <= 10
+        and np.all((1e-6 <= g) & (g <= 10))
+        and np.all((1e-6 <= d) & (d <= 10))
+    ):
+        raise ValueError("Smoothing length, weights and ridge entries must lie in [1e-6, 10]")
     return {"x": x, "g": g, "d": d, "h": h, "Y": Y}
 
 
@@ -108,14 +112,14 @@ def generate_group(seed, group, case_idx):
 
 
 def _scaled_kernel(xi, xj, h, inv_n):
-    """Compute h / (n * hypot(xi - xj, h)) for extreme coordinate scales."""
-    # A common power of two per pair keeps subtraction and hypot in range.
+    """Evaluate 1 / (n * hypot(xi - xj, h)) without rescaling site weights."""
     exponent = np.frexp(np.maximum(np.maximum(np.abs(xi), np.abs(xj.T)), h))[1]
     delta = np.ldexp(xi, -exponent) - np.ldexp(xj.T, -exponent)
-    hs = np.ldexp(h, -exponent)
-    radius = np.hypot(delta, hs)
-    # If hs underflows at a coincident pair, its correlation is still one.
-    return inv_n * np.divide(hs, radius, out=np.ones_like(radius), where=radius > 0)
+    radius = np.hypot(delta, np.ldexp(h, -exponent))
+    # Coincident sites have radius h even if their coordinates dwarf h.
+    hm, he = np.frexp(h)
+    same = xi == xj.T
+    return np.ldexp(inv_n / np.where(same, hm, radius), -np.where(same, he, exponent))
 
 
 def _kernel_block(xi, xj, h, inv_n, extreme):
@@ -153,12 +157,16 @@ def verify(inp, out, ref_out):
     inv_n = 1.0 / n
     # Leave a margin for squaring distances and h in float64.
     extreme = h < 1e-150 or h > 1e150 or np.max(np.abs(x)) > 1e150
-    if extreme:
-        g = g / np.sqrt(h)
 
     # Scale columns independently before applying A. A single large column
     # must not hide a failure in a much smaller one.
     scales = np.maximum(1.0, np.max(np.abs(Y), axis=0))
+    # A >= min(d) I implies min(d) ||X_j||_2 <= ||Y_j||_2 + ||R_j||_2.
+    # Leave generous slack for the tolerance and reject impossible columns
+    # before multiplying a finite but enormous candidate by the weights.
+    limit = (2.0 * float(np.sqrt(n))) / float(np.min(d))
+    if np.any(np.max(np.abs(X), axis=0) / scales > limit):
+        return False
     largest = float(np.max(scales))
     if largest > 1e150:
         X = X / scales
@@ -178,7 +186,16 @@ def verify(inp, out, ref_out):
             kx[i0:i1] += blk @ gx[j0:j1]
             kx[j0:j1] += blk.T @ gx[i0:i1]
 
-    ax = d[:, None] * X + g[:, None] * kx
+    if extreme:
+        # A final product smaller than half the least float64 subnormal
+        # rounds to zero. Avoid an underflow trap without zeroing g or gx.
+        gm, ge = np.frexp(g[:, None])
+        km, ke = np.frexp(kx)
+        exponent = ge + ke
+        kx = np.ldexp(gm * km, exponent, out=np.zeros_like(kx), where=exponent >= -1074)
+    else:
+        kx *= g[:, None]
+    ax = d[:, None] * X + kx
     resid = ax - Y
     col_y = np.linalg.norm(Y, axis=0)
     col_r = np.linalg.norm(resid, axis=0)

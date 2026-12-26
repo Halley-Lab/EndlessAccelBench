@@ -6,14 +6,14 @@ from scipy.spatial.distance import cdist
 
 
 def _scaled_kernel(xi, xj, h, inv_n):
-    """Compute h / (n * hypot(xi - xj, h)) for extreme coordinate scales."""
-    # A common power of two per pair keeps subtraction and hypot in range.
+    """Evaluate 1 / (n * hypot(xi - xj, h)) without rescaling site weights."""
     exponent = np.frexp(np.maximum(np.maximum(np.abs(xi), np.abs(xj.T)), h))[1]
     delta = np.ldexp(xi, -exponent) - np.ldexp(xj.T, -exponent)
-    hs = np.ldexp(h, -exponent)
-    radius = np.hypot(delta, hs)
-    # If hs underflows at a coincident pair, its correlation is still one.
-    return inv_n * np.divide(hs, radius, out=np.ones_like(radius), where=radius > 0)
+    radius = np.hypot(delta, np.ldexp(h, -exponent))
+    # Coincident sites have radius h even if their coordinates dwarf h.
+    hm, he = np.frexp(h)
+    same = xi == xj.T
+    return np.ldexp(inv_n / np.where(same, hm, radius), -np.where(same, he, exponent))
 
 
 def solve(inp):
@@ -27,8 +27,6 @@ def solve(inp):
     # Leave a margin for squaring distances and h in float64.
     extreme = h < 1e-150 or h > 1e150 or np.max(np.abs(x)) > 1e150
     if extreme:
-        # Absorb the factor 1/h into the two weights.
-        g = g / np.sqrt(h)
         A = _scaled_kernel(x[:, None], x[:, None], h, 1.0 / n)
     else:
         A = cdist(x[:, None], x[:, None], "sqeuclidean")

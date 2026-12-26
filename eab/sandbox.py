@@ -259,6 +259,12 @@ def holdout_seeds(problem_id: str, count: int) -> List[int]:
     return out
 
 
+def seeded_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Derive seeds in the parent so workers never need the CI secret."""
+    seeds = holdout_seeds(payload["problem_id"], int(payload["cases"]))
+    return {**payload, "holdout_seeds": seeds}
+
+
 def _exec_module(source: str, label: str) -> Dict[str, Any]:
     tree = ast.parse(source, filename=label)
     env: Dict[str, Any] = {"__name__": label, "__builtins__": make_safe_builtins()}
@@ -280,8 +286,7 @@ def _worker_run(payload: Dict[str, Any]) -> Dict[str, Any]:
     base_solve = base_env["solve"]
 
     pub_seeds = [101 + i * 17 for i in range(cases)]
-    hold_seeds = holdout_seeds(pid, cases)
-    all_seeds = pub_seeds + hold_seeds
+    hold_seeds = payload["holdout_seeds"]
 
     group_positions: Dict[str, List[int]] = {}
     has_ood_holdout = False
@@ -308,7 +313,7 @@ def _worker_run(payload: Dict[str, Any]) -> Dict[str, Any]:
         out = base_solve(copy.deepcopy(inp))
         base_solve_s += time.perf_counter() - t0
         if not bool(ver_fn(copy.deepcopy(inp), copy.deepcopy(out), copy.deepcopy(out))):
-            raise ValueError(f"baseline.py failed task.verify on case {idx} (seed {all_seeds[idx]}).")
+            raise ValueError(f"baseline.py failed task.verify on case {idx}.")
         ref_outputs.append(out)
         if base_solve_s > base_limit_s:
             raise ValueError(f"baseline.py exceeded TIME_LIMIT_S ({base_limit_s:g}s).")
@@ -339,7 +344,7 @@ def _worker_run(payload: Dict[str, Any]) -> Dict[str, Any]:
             )
         return {
             "ok": True,
-            "cases": len(all_seeds),
+            "cases": len(inputs),
             "baseline_ms": round(batch_s * 1000.0, 2),
             "worked_sample_verified": worked_ok,
             "holdout_ood": has_ood_holdout,
@@ -382,7 +387,7 @@ def _worker_run(payload: Dict[str, Any]) -> Dict[str, Any]:
                 "certificate_passed": False,
                 "is_valid_record": False,
                 "effective_speedup": 0.0,
-                "detail": f"failed mathematical certificate check on case {idx} (seed {all_seeds[idx]}).",
+                "detail": f"failed mathematical certificate check on case {idx}.",
             }
 
     # Anti-hardcoding unseen canary check (out-of-clock so paired timing remains 100% deterministic)
@@ -511,8 +516,10 @@ def _worker_run(payload: Dict[str, Any]) -> Dict[str, Any]:
     try:
         for r in range(rounds):
             tb = ts = ti = 0
-            start = r % len(batches)
-            for b_idx, (group, indices) in enumerate(batches[start:] + batches[:start]):
+            # Rotate the visit order while alternating solvers by the original group index.
+            for offset in range(len(batches)):
+                b_idx = (r + offset) % len(batches)
+                group, indices = batches[b_idx]
                 b_time = s_time = i_time = 0
                 outs: List[Any] = []
                 if inc_code is not None:
@@ -650,7 +657,7 @@ def run_isolated(payload: Dict[str, Any], timeout_s: float) -> Dict[str, Any]:
     env["PYTHONPATH"] = repo_parent
     with tempfile.TemporaryDirectory() as tmp:
         in_path = Path(tmp) / "in.json"
-        in_path.write_text(json.dumps(payload), encoding="utf-8")
+        in_path.write_text(json.dumps(seeded_payload(payload)), encoding="utf-8")
         proc = subprocess.run(
             [sys.executable, "-m", "eab.sandbox", str(in_path)],
             cwd=tmp,

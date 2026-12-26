@@ -183,9 +183,10 @@ def verify(inp: dict, out: dict, ref_out: dict) -> bool:
     if not (np.issubdtype(flows.dtype, np.integer) and np.issubdtype(pi.dtype, np.integer)):
         return False
 
-    f = flows.astype(np.int64, copy=False)
-    p = pi.astype(np.int64, copy=False)
-    if np.any(np.abs(p) > (1 << 58)):
+    # Python integers keep bounds, balances, reduced costs and the objective exact.
+    f = np.asarray(flows, dtype=object)
+    p = np.asarray(pi, dtype=object)
+    if np.any(p < -(1 << 58)) or np.any(p > (1 << 58)):
         return False
 
     lo = inp["lower"]
@@ -195,17 +196,18 @@ def verify(inp: dict, out: dict, ref_out: dict) -> bool:
 
     u = inp["u"]
     v = inp["v"]
-    net_i = np.zeros(n, dtype=np.int64)
+    net_i = np.zeros(n, dtype=object)
     np.add.at(net_i, u, f)
     np.subtract.at(net_i, v, f)
     if not np.array_equal(net_i, inp["supply"]):
         return False
 
-    rc = inp["cost"] - p[u] + p[v]
+    cost = inp["cost"].astype(object)
+    rc = cost - p[u] + p[v]
     if bool(np.any((f > lo) & (rc > 0))):
         return False
     if bool(np.any((f < hi) & (rc < 0))):
         return False
 
-    true_cost = int(np.sum(f.astype(object) * inp["cost"].astype(object)))
+    true_cost = int(np.sum(f * cost))
     return int(opt_cost) == true_cost

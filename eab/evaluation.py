@@ -64,6 +64,13 @@ def _write_jsonl(path: Path, rows: Iterable[Dict[str, Any]]) -> None:
     path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
 
 
+def _contains(parent: Path, path: Path) -> bool:
+    # Resolved paths can still have different spellings on case-insensitive filesystems.
+    return path.is_relative_to(parent) or (
+        parent.exists() and any(p.exists() and p.samefile(parent) for p in (path, *path.parents))
+    )
+
+
 def export_release(
     repo_root: Path,
     out_dir: Path,
@@ -78,6 +85,14 @@ def export_release(
     - Any fast oracle `solution/solution.py` is stripped from the exported Harbor directory (with `solution/solve.sh`
       reset to baseline smoke-copy) so exported benchmark packages contain zero reference answer leakage.
     """
+    out_dir = out_dir.resolve()
+    for source in (repo_root.resolve(), (repo_root / "tasks").resolve()):
+        if _contains(source, out_dir) or _contains(out_dir, source):
+            raise ValueError(f"Export directory {out_dir} must not overlap {source}.")
+    for name in ("tasks", "benchmark", "benchmark/problems.jsonl", "prompts.jsonl", "manifest.json"):
+        if (out_dir / name).is_symlink():
+            raise ValueError(f"Refusing to export through a symlink at {out_dir / name}.")
+
     snap = load_benchmark_snapshot(repo_root)
     cfg = load_config(repo_root)
     if (out_dir / "tasks").is_dir():
@@ -341,6 +356,20 @@ def evaluate_attempts(
     )
 
 
+def _valid_harbor_rewards(rewards: Dict[str, Any]) -> bool:
+    # The scalar reward is time saved. It cannot establish either speedup or correctness.
+    if rewards.get("certificate_passed") != 1 or "effective_speedup" not in rewards:
+        return False
+    if rewards.get("solved_at_2x", 0) not in (0, 1):
+        return False
+    for name, value in rewards.items():
+        if name.endswith("_speedup") or name in ("reward", "time_saved_pct", "baseline_ms", "solution_ms"):
+            # Also reject booleans and integers too large to convert to a finite float.
+            if type(value) not in (int, float) or not 0 <= value <= sys.float_info.max:
+                return False
+    return rewards["effective_speedup"] > 0 and rewards.get("pooled_speedup", 1) > 0
+
+
 def import_harbor_job(
     job_dir: Path,
     repo_root: Path,
@@ -362,6 +391,8 @@ def import_harbor_job(
             data = json.loads(res_file.read_text(encoding="utf-8"))
         except Exception:  # noqa: BLE001
             continue
+        if not isinstance(data, dict):
+            continue
         raw_name = str(data.get("task_name") or res_file.parent.name.split("__")[0]).strip()
         pid = raw_name.split("/")[-1]
         if pid not in active_by_id:
@@ -375,16 +406,17 @@ def import_harbor_job(
             detected_m, _ = canonical("model", raw_m)
 
         v_res = data.get("verifier_result") or {}
-        rewards = v_res.get("rewards") or {}
-        eff = float(rewards.get("effective_speedup", rewards.get("reward", 0.0)) or 0.0)
-        cert_ok = bool(rewards.get("certificate_passed", 1 if eff > 0.0 else 0))
+        rewards = v_res.get("rewards") if isinstance(v_res, dict) else None
+        cert_ok = isinstance(rewards, dict) and _valid_harbor_rewards(rewards)
+        # Preserve full precision for trial selection, threshold decisions and saved reports.
+        eff = float(rewards["effective_speedup"]) if cert_ok else 0.0
         if pid not in trial_by_task or eff > trial_by_task[pid]["effective_speedup"]:
             trial_by_task[pid] = {
                 "certificate_passed": cert_ok,
-                "effective_speedup": round(eff, 3) if cert_ok else 0.0,
-                "pooled_speedup": round(float(rewards.get("pooled_speedup", eff) or 0.0), 3) if cert_ok else 0.0,
-                "baseline_ms": rewards.get("baseline_ms"),
-                "solution_ms": rewards.get("solution_ms"),
+                "effective_speedup": eff,
+                "pooled_speedup": float(rewards.get("pooled_speedup", eff)) if cert_ok else 0.0,
+                "baseline_ms": rewards.get("baseline_ms") if cert_ok else None,
+                "solution_ms": rewards.get("solution_ms") if cert_ok else None,
             }
 
     scoring_cfg = snap.get("scoring") or {}

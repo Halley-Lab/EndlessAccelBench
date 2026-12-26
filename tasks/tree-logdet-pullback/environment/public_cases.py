@@ -82,7 +82,7 @@ def _symmetric(a):
 def _spd_logdet(a):
     # Keep certificate inversion well away from singularity.
     w = np.linalg.eigvalsh(a)
-    if not (np.min(w) > 1e-6 and np.max(w) < 50.0):
+    if not np.all((w > 1e-6) & (w < 50.0)):
         raise ValueError("invalid certificate spectrum")
     return np.log(w).sum(axis=-1)
 

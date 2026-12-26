@@ -1,5 +1,6 @@
 """Verifier & 2-regime x 3-scale curvilinear EIT PDE generator (`tests/task.py`)."""
 
+import math
 import numpy as np
 from scipy.sparse import csc_matrix, diags
 from scipy.sparse.linalg import splu
@@ -198,13 +199,18 @@ def generate_holdout_group(seed, group, case_idx):
     return build_eit_instance(seed + 600_011 + scale * 137, nx, ny, ps, ne, qp, dist, ctr, aniso=aniso, lam=lam)
 
 
+def _within(residual, tolerance):
+    return math.isfinite(residual) and math.isfinite(tolerance) and residual <= tolerance
+
+
 def verify(inp, out, ref_out):
     """Reference-free nonlinear PDE-adjoint KKT stationarity & exact second-order Hessian probe certificate."""
     _ = ref_out
     if not isinstance(out, dict):
         return False
     for key in ("theta", "Z", "pred_Y"):
-        if key not in out:
+        arr = out.get(key)
+        if not isinstance(arr, np.ndarray) or arr.dtype != np.float64 or np.ma.isMaskedArray(arr):
             return False
 
     D = inp["D"]
@@ -219,17 +225,15 @@ def verify(inp, out, ref_out):
 
     p_dim = Phi.shape[1]
     q_cols = W.shape[1]
-    theta = out["theta"]
-    Z = out["Z"]
-    pred_Y = out["pred_Y"]
+    theta = np.asarray(out["theta"])
+    Z = np.asarray(out["Z"])
+    pred_Y = np.asarray(out["pred_Y"])
 
-    if not (isinstance(theta, np.ndarray) and isinstance(Z, np.ndarray) and isinstance(pred_Y, np.ndarray)):
-        return False
     if theta.shape != (p_dim,) or Z.shape != (p_dim, q_cols) or pred_Y.shape != Y.shape:
         return False
     if not (np.all(np.isfinite(theta)) and np.all(np.isfinite(Z)) and np.all(np.isfinite(pred_Y))):
         return False
-    if float(np.max(np.abs(theta))) > 25.0:
+    if float(np.max(np.abs(theta))) > 25.0 or not math.isfinite(np.linalg.norm(Z)):
         return False
 
     # 1. Exact forward & adjoint PDE solve at candidate theta* (single sparse LU factorization!)
@@ -241,7 +245,7 @@ def verify(inp, out, ref_out):
 
     # Electrode forward prediction consistency
     y_scale = float(np.linalg.norm(MU)) + 1e-12
-    if float(np.linalg.norm(pred_Y - MU)) > 1e-9 * y_scale:
+    if not _within(np.linalg.norm(pred_Y - MU), 1e-9 * y_scale):
         return False
 
     R = MU - Y
@@ -261,17 +265,17 @@ def verify(inp, out, ref_out):
     g_scale = float(np.max(np.abs(grad0))) + 1.0
 
     # 2. First-order nonlinear PDE-constrained KKT stationarity
-    if float(np.max(np.abs(grad))) > 1e-8 * g_scale:
+    if not _within(np.max(np.abs(grad)), 1e-8 * g_scale):
         return False
 
     # Objective descent sanity: J(theta*) must not exceed J(0)
     obj_star = 0.5 * float(np.sum(R * R)) + 0.5 * float(theta @ (lam_L @ theta))
     obj_zero = 0.5 * float(np.sum(R0 * R0))
-    if obj_star > obj_zero + 1e-10:
+    if not _within(obj_star, obj_zero + 1e-10):
         return False
 
     # 3. Exact second-order PDE-adjoint Hessian residual ||nabla^2 J(theta*) Z - W||_F <= 1e-7 ||W||_F
-    HZ = np.zeros_like(Z)
+    HZ = np.empty(Z.shape, dtype=np.float64)
     for j in range(q_cols):
         vj = Z[:, j]
         xi = Phi @ vj
@@ -284,12 +288,9 @@ def verify(inp, out, ref_out):
         HZ[:, j] = -(Phi.T @ (c_face * (xi * s1 + ds1))) + (lam_L @ vj)
 
     w_scale = float(np.linalg.norm(W)) + 1e-12
-    if float(np.linalg.norm(HZ - W)) > 1e-7 * w_scale:
+    if not np.all(np.isfinite(HZ)) or not _within(np.linalg.norm(HZ - W), 1e-7 * w_scale):
         return False
 
     # Positive curvature check along probe columns Z^T H Z > 0
     quad = np.sum(Z * HZ, axis=0)
-    if bool(np.any(quad <= 0.0)):
-        return False
-
-    return True
+    return bool(np.all(np.isfinite(quad)) and np.all(quad > 0.0))

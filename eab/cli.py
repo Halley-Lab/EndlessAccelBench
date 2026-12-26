@@ -676,7 +676,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_sc.set_defaults(func=cmd_scores)
 
     p_ex = sub.add_parser("export", help="Export active-only Harbor task suite (oracle-stripped) and prompts.jsonl")
-    p_ex.add_argument("--out", required=True, help="Destination release directory")
+    p_ex.add_argument("--out", required=True, help="Destination directory outside the repository (e.g. ../eab-export)")
     p_ex.add_argument("--after", default=None, help="Only export tasks added on/after ISO timestamp")
     p_ex.add_argument("--include-retired", action="store_true", help="Include retired/saturated tasks")
     p_ex.set_defaults(func=cmd_export)

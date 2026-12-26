@@ -24,7 +24,7 @@ import tempfile
 import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from eab.sandbox import MIN_BASELINE_BATCH_S, SINGLE_THREAD_ENV, holdout_seeds
+from eab.sandbox import MIN_BASELINE_BATCH_S, SINGLE_THREAD_ENV, seeded_payload
 
 CPP17_BANNED_PATTERNS: Tuple[Tuple[re.Pattern[str], str], ...] = (
     (
@@ -152,9 +152,10 @@ def run_cpp_batch_timed(
 
 def run_cpp17_isolated(payload: Dict[str, Any], timeout_s: float = 120.0) -> Dict[str, Any]:
     env = {**os.environ, **SINGLE_THREAD_ENV}
+    env.pop("EAB_HOLDOUT_SALT", None)
     proc = subprocess.run(
         [sys.executable, "-m", "eab.cpp17", "--worker"],
-        input=pickle.dumps(payload),
+        input=pickle.dumps(seeded_payload(payload)),
         env=env,
         capture_output=True,
         timeout=timeout_s,
@@ -172,7 +173,6 @@ def run_cpp17_isolated(payload: Dict[str, Any], timeout_s: float = 120.0) -> Dic
 def _worker_main() -> int:
     payload = pickle.loads(sys.stdin.buffer.read())
     action = payload["action"]
-    pid = payload["problem_id"]
     cases = int(payload["cases"])
     rounds = int(payload["rounds"])
     timing_groups = tuple(payload.get("timing_groups") or ())
@@ -185,7 +185,7 @@ def _worker_main() -> int:
     dec_fn = task_env["decode_output"]
 
     pub_seeds = [101 + i * 17 for i in range(cases)]
-    hold_seeds = holdout_seeds(pid, cases)
+    hold_seeds = payload["holdout_seeds"]
     group_positions: Dict[str, List[int]] = {}
     if timing_groups:
         gen_g = task_env["generate_group"]
@@ -278,8 +278,9 @@ def _worker_main() -> int:
 
         for r in range(rounds):
             tb = ts = 0
-            start = r % len(batches)
-            for b_idx, (grp, idxs) in enumerate(batches[start:] + batches[:start]):
+            for offset in range(len(batches)):
+                b_idx = (r + offset) % len(batches)
+                grp, idxs = batches[b_idx]
                 sub_in = [bench_inputs[i] for i in idxs]
                 if (r + b_idx) % 2 == 0:
                     b_t, _ = run_cpp_batch_timed(base_bin, sub_in, enc_fn, dec_fn, time_limit_s)
@@ -374,8 +375,7 @@ CPP_BANNED_RES = (
 )
 
 
-def _holdout_seeds(pid: str, count: int) -> List[int]:
-    salt = os.environ.get("EAB_HOLDOUT_SALT", "").strip()
+def _holdout_seeds(pid: str, count: int, salt: str) -> List[int]:
     prefix = f"hee-opt-holdout:{salt}:{pid}" if salt else f"hee-opt-holdout:{pid}"
     out: List[int] = []
     for i in range(count):
@@ -433,6 +433,7 @@ def _write_rewards(out_dir: Path, reward: float, payload: Dict[str, Any], detail
 
 
 def main() -> int:
+    salt = os.environ.pop("EAB_HOLDOUT_SALT", "").strip()
     for k, v in SINGLE_THREAD_ENV.items():
         os.environ[k] = v
     ap = argparse.ArgumentParser()
@@ -459,7 +460,8 @@ def main() -> int:
         dec_fn = task_env["decode_output"]
 
         pub_seeds = [101 + i * 17 for i in range(cases)]
-        hold_seeds = _holdout_seeds(pid, cases)
+        hold_seeds = _holdout_seeds(pid, cases, salt)
+        canary_seed = int.from_bytes(os.urandom(4), "big") % (2**31 - 2) + 1
         group_positions: Dict[str, List[int]] = {}
         if timing_groups:
             gen_g = task_env["generate_group"]
@@ -469,10 +471,12 @@ def main() -> int:
             inputs = [gen_g(s, timing_groups[i % w], i // w) for i, s in enumerate(pub_seeds)] + [
                 gen_hg(s, timing_groups[i % w], i // w) for i, s in enumerate(hold_seeds)
             ]
+            inputs.append(gen_hg(canary_seed, timing_groups[0], 0))
         else:
             gen_p = task_env["generate"]
             gen_h = task_env.get("generate_holdout", gen_p)
             inputs = [gen_p(s) for s in pub_seeds] + [gen_h(s) for s in hold_seeds]
+            inputs.append(gen_h(canary_seed))
 
         with tempfile.TemporaryDirectory() as tmp:
             base_bin = _compile_cpp(base_src, Path(tmp) / "base_bin", "baseline_ref.cpp")
@@ -481,10 +485,13 @@ def main() -> int:
             _, outs = _run_batch(cand_bin, inputs, enc_fn, dec_fn, time_limit_s)
             for idx, (inp, out, ref) in enumerate(zip(inputs, outs, refs)):
                 if not bool(ver_fn(copy.deepcopy(inp), copy.deepcopy(out), copy.deepcopy(ref))):
+                    if idx >= 2 * cases:
+                        raise ValueError("failed randomized holdout canary certificate")
                     raise ValueError(f"failed mathematical certificate on case {idx}")
 
-            bench_in = inputs[cases:]
-            bench_ref = refs[cases:]
+            # Only the deterministic holdouts participate in timing.
+            bench_in = inputs[cases : 2 * cases]
+            bench_ref = refs[cases : 2 * cases]
             _run_batch(base_bin, bench_in[:2], enc_fn, dec_fn, time_limit_s)
             _run_batch(cand_bin, bench_in[:2], enc_fn, dec_fn, time_limit_s)
 
@@ -493,8 +500,9 @@ def main() -> int:
             ratios, base_ms_l, sol_ms_l = [], [], []
             for r in range(rounds):
                 tb = ts = 0
-                start = r % len(batches)
-                for b_idx, (grp, idxs) in enumerate(batches[start:] + batches[:start]):
+                for offset in range(len(batches)):
+                    b_idx = (r + offset) % len(batches)
+                    grp, idxs = batches[b_idx]
                     sub = [bench_in[i] for i in idxs]
                     if (r + b_idx) % 2 == 0:
                         b_t, _ = _run_batch(base_bin, sub, enc_fn, dec_fn, time_limit_s)
@@ -518,23 +526,21 @@ def main() -> int:
             eff = min([pooled, *g_meds.values()])
             b_ms = round(statistics.median(base_ms_l), 3)
             s_ms = round(statistics.median(sol_ms_l), 3)
-            eff_r = round(eff, 4)
-            pooled_r = round(pooled, 4)
             ts_unit = round(max(0.0, 1.0 - 1.0 / eff), 4) if eff >= 1.05 else 0.0
             reward_json: Dict[str, Any] = {
                 "reward": ts_unit,
                 "time_saved_pct": round(100.0 * ts_unit, 2),
                 "solved_at_2x": 1 if eff >= 2.0 else 0,
-                "effective_speedup": eff_r,
-                "pooled_speedup": pooled_r,
+                "effective_speedup": eff,
+                "pooled_speedup": pooled,
                 "certificate_passed": 1,
                 "baseline_ms": b_ms,
                 "solution_ms": s_ms,
             }
             for g, val in g_meds.items():
-                reward_json[f"group_{re.sub(r'[^a-z0-9_]', '_', g)}_speedup"] = round(val, 4)
+                reward_json[f"group_{re.sub(r'[^a-z0-9_]', '_', g)}_speedup"] = val
             _write_rewards(args.out_dir, ts_unit, reward_json, {"ok": True, "task_id": pid, **reward_json})
-            print(f"[PASS] {pid}: time_saved={100.0 * ts_unit:.1f}% | effective_speedup={eff_r:.3f}x (pooled={pooled_r:.3f}x; {b_ms:.2f} ms -> {s_ms:.2f} ms)")
+            print(f"[PASS] {pid}: time_saved={100.0 * ts_unit:.1f}% | effective_speedup={eff:.3f}x (pooled={pooled:.3f}x; {b_ms:.2f} ms -> {s_ms:.2f} ms)")
             return 0
     except Exception as exc:  # noqa: BLE001
         fail_p = {"reward": 0.0, "time_saved_pct": 0.0, "solved_at_2x": 0, "effective_speedup": 0.0, "pooled_speedup": 0.0, "certificate_passed": 0}

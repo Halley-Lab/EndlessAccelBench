@@ -5,25 +5,268 @@ from __future__ import annotations
 from collections import Counter
 from html.parser import HTMLParser
 import json
+import os
 from pathlib import Path
+import runpy
 import shutil
+import struct
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+
+import numpy as np
 
 from eab.benchmark import audit_suite_integrity, load_benchmark_snapshot, log_progress_pct, time_saved_pct
 from eab.challenge_site import challenges
 from eab.cli import main as cli_main
 from eab.community import community_credit
 from eab.config import CERTIFICATE_TYPES, DEFAULT_TRACKS, lifecycle_by_problem
+from eab.cpp17 import CPP17_CONTAINER_EVALUATE_PY, run_cpp17_isolated
 from eab.evaluation import evaluate_attempts, export_release, import_harbor_job
-from eab.harbor import audit_tbs_quality_gates, parse_toml_simple, sync_task_harbor_files
+from eab.harbor import CONTAINER_EVALUATE_PY, audit_tbs_quality_gates, parse_toml_simple, sync_task_harbor_files
 from eab.problem import discover_problem_dirs, load_problem, validate_problem
 from eab.redteam import redteam_problem
-from eab.sandbox import lint_sandbox_ast
+from eab.sandbox import _worker_run, holdout_seeds, lint_sandbox_ast, run_isolated, seeded_payload
 from eab.site import build_site
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+class TestCertificates(unittest.TestCase):
+    def test_eit_requires_finite_float64_and_rejects_overflow(self) -> None:
+        root = REPO_ROOT / "tasks/eit-adjoint-tomography"
+        task = runpy.run_path(str(root / "tests/task.py"))
+        verify = task["verify"]
+        inp, out = task["worked_sample"]()
+        self.assertTrue(verify(inp, out, None))
+        self.assertFalse(verify(inp, dict(out, Z=np.array([[3]], dtype=np.int64)), None))
+        for key, arr in out.items():
+            for bad in (arr.astype(np.float32), np.full_like(arr, np.nan), np.full_like(arr, np.inf)):
+                with self.subTest(key=key, bad=bad):
+                    self.assertFalse(verify(inp, {**out, key: bad}, None))
+
+        inp = task["generate_group"](42, task["TIMING_GROUPS"][0], 0)
+        out = runpy.run_path(str(root / "environment/baseline.py"))["solve"](inp)
+        self.assertTrue(verify(inp, out, None))
+        z = out["Z"].copy()
+        with np.errstate(over="raise", invalid="raise"):
+            z[:, 0] = np.finfo(float).max
+            self.assertFalse(verify(inp, dict(out, Z=z), None))
+            z.fill(np.finfo(float).max)
+            self.assertFalse(verify(inp, dict(out, Z=z), None))
+
+    def test_circulation_checks_exact_bounds_reduced_costs_and_balances(self) -> None:
+        task = runpy.run_path(str(REPO_ROOT / "tasks/mincost-circulation-potentials/tests/task.py"))
+        inp = dict(n=2, m=2, u=np.array([0, 1], np.int32), v=np.array([1, 0], np.int32),
+                   lower=np.zeros(2, np.int64), upper=np.ones(2, np.int64),
+                   cost=np.ones(2, np.int64), supply=np.zeros(2, np.int64))
+
+        def check(*fields):
+            out = task["decode_output"](inp, struct.pack("<5q", *fields))
+            return task["verify"](inp, out, None)
+
+        self.assertTrue(check(0, 0, 0, 0, 0))
+        self.assertFalse(check(2, 1, 1, -(1 << 63), 0))
+        for p in (1 << 58, -(1 << 58)):
+            self.assertTrue(check(0, 0, 0, p, p))
+            self.assertFalse(check(0, 0, 0, 2 * p, 2 * p))
+
+        # Reduced cost 2**63 must stay positive on the saturated first arc.
+        largest = (1 << 63) - 1
+        inp["cost"][:] = [largest, 0]
+        self.assertFalse(check(largest, 1, 1, -1, 0))
+        # Two parallel arcs carry a net imbalance of 2**64 at each node.
+        smallest = -(1 << 63)
+        inp["u"][:] = 0
+        inp["v"][:] = 1
+        inp["cost"][:] = 0
+        inp["lower"][:] = smallest
+        self.assertFalse(check(0, smallest, smallest, 0, 0))
+
+    def test_hub_rejects_unsigned_wrapped_dual(self) -> None:
+        task = runpy.run_path(str(REPO_ROOT / "tasks/capacitated-hub-assignment-potentials/tests/task.py"))
+        inp, out = task["worked_sample"]()
+        self.assertTrue(task["verify"](inp, out, None))
+        self.assertFalse(task["verify"](inp, dict(out, v=out["v"].astype(np.uint64)), None))
+
+    def test_trend_rejects_masked_infinite_dual_before_clipping(self) -> None:
+        task = runpy.run_path(str(REPO_ROOT / "tasks/irregular-weighted-trend-filtering/tests/task.py"))
+        inp, out = task["worked_sample"]()
+        for data, keys in ((inp, ("Y", "W")), (out, ("X", "U"))):
+            for key in keys:
+                data[key] = np.repeat(data[key], 2, axis=1)
+        self.assertTrue(task["verify"](inp, out, None))
+        out["U"] = np.ma.array([[-np.inf, -1.0]], mask=[[True, False]])
+        self.assertFalse(task["verify"](inp, out, None))
+
+    def test_singleton_tree_has_no_edge_spectrum(self) -> None:
+        root = REPO_ROOT / "tasks/tree-logdet-pullback"
+        verify = runpy.run_path(str(root / "tests/task.py"))["verify"]
+        inp = dict(D=np.eye(3)[None], B=np.empty((0, 3, 3)), U=np.ones((3, 1)), edges=np.empty((0, 2), int))
+        out = runpy.run_path(str(root / "environment/baseline.py"))["solve"](inp)
+        self.assertTrue(verify(inp, out, None))
+        self.assertFalse(verify(inp, dict(out, logdet=0.0), None))
+
+
+class TestEvaluatorHardening(unittest.TestCase):
+    # One-byte cases with the same batch framing as the real C++ tasks.
+    CODEC = (
+        "def encode_input(x): return bytes([x])\n"
+        "def decode_output(x, data): return data[0]\n"
+    )
+    CPP_ECHO = """
+#include <cstdio>
+#include <cstdlib>
+int solve(int x) { return x; }
+int main() {
+    if (std::getenv("EAB_HOLDOUT_SALT")) return 1;
+    unsigned char count[4], size[8];
+    if (std::fread(count, 1, 4, stdin) != 4) return 1;
+    while (std::fread(size, 1, 8, stdin) == 8) {
+        std::fwrite(size, 1, 8, stdout);
+        std::putchar(solve(std::getchar()));
+    }
+}
+"""
+
+    def test_isolated_worker_uses_salted_seeds_without_inheriting_secret(self) -> None:
+        with patch.dict(os.environ, EAB_HOLDOUT_SALT="test-salt"):
+            expected = holdout_seeds("example", 1)[0]
+            payload = dict(
+                problem_id="example", action="validate", cases=1, rounds=1, time_limit_s=5,
+                allow_fast_baseline=True, base_src="def solve(x): return x",
+                task_src=("def generate(s): return True\n"
+                          f"def generate_holdout(s): return s == {expected}\n"
+                          "def verify(x, out, ref): return x and out"),
+            )
+            with patch("eab.sandbox.subprocess.run", wraps=subprocess.run) as worker:
+                self.assertTrue(run_isolated(payload, timeout_s=10)["ok"])
+                self.assertNotIn("EAB_HOLDOUT_SALT", worker.call_args.kwargs["env"])
+        with patch.dict(os.environ, EAB_HOLDOUT_SALT=""), self.assertRaisesRegex(ValueError, "case 1"):
+            run_isolated(payload, timeout_s=10)
+
+    def test_cpp_worker_and_binary_do_not_inherit_the_salt(self) -> None:
+        with patch.dict(os.environ, EAB_HOLDOUT_SALT="test-salt"):
+            expected = holdout_seeds("example", 1)[0]
+            task = (
+                "import os\nassert 'EAB_HOLDOUT_SALT' not in os.environ\n"
+                "def generate(s): return 1\n"
+                f"def generate_holdout(s): return 2 if s == {expected} else 0\n"
+                "def verify(x, out, ref): return x == out and x > 0\n"
+            )
+            result = run_cpp17_isolated(dict(
+                problem_id="example", action="validate", cases=1, rounds=1, time_limit_s=5,
+                allow_fast_baseline=True, task_src=task + self.CODEC, base_src=self.CPP_ECHO,
+            ))
+            self.assertTrue(result["holdout_ood"])
+
+    def test_timing_alternates_for_each_group_as_batches_rotate(self) -> None:
+        calls = []
+        payload = dict(
+            problem_id="example", action="evaluate", cases=2, rounds=2, time_limit_s=5,
+            timing_groups=("A", "B"),
+            task_src=("def generate_group(seed, group, index): return group\n"
+                      "def verify(x, out, ref): return x == out"),
+            base_src="def solve(x): record(x + ' base'); return x",
+            sol_src="def solve(x): record(x + ' sol'); return x",
+        )
+        with patch("eab.sandbox.make_safe_builtins", return_value={"record": calls.append}), patch("eab.sandbox.gc.collect"):
+            result = _worker_run(seeded_payload(payload))
+        self.assertTrue(result["certificate_passed"])
+        self.assertEqual(calls[-8:], ["A base", "A sol", "B sol", "B base",
+                                      "B base", "B sol", "A sol", "A base"])
+
+    def test_harbor_canary_rejects_a_solver_that_only_handles_known_seeds(self) -> None:
+        for ext, template, baseline in (
+            ("py", CONTAINER_EVALUATE_PY, "def solve(x): return x"),
+            ("cpp", CPP17_CONTAINER_EVALUATE_PY, self.CPP_ECHO),
+        ):
+            with self.subTest(stack=ext), tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ):
+                os.environ["EAB_HOLDOUT_SALT"] = "test-salt"
+                root = Path(tmp)
+                known = holdout_seeds("example", 2)
+                task = (
+                    "CASES = 2\nROUNDS = 1\nTIMING_GROUPS = ('a', 'b')\n"
+                    "def generate_group(seed, group, index): return 1\n"
+                    f"def generate_holdout_group(seed, group, index): return 1 if seed in {known} else 2\n"
+                    "def verify(x, out, ref): return out == x == ref\n"
+                )
+                (root / "task.py").write_text(task + self.CODEC, encoding="utf-8")
+                solution = root / f"solution.{ext}"
+                (root / f"baseline_ref.{ext}").write_text(baseline, encoding="utf-8")
+                solution.write_text(baseline.replace("return x", "return 1"), encoding="utf-8")
+                env = {"__name__": "verifier", "print": lambda *args: None}
+                exec(template, env)
+                args = ["evaluate.py", "--task-id", "example", "--tests-dir", tmp,
+                        "--solution", str(solution), "--out-dir", tmp]
+                with patch.object(sys, "argv", args), patch("os.urandom", return_value=bytes(4)) as random_bytes:
+                    env["main"]()
+                random_bytes.assert_any_call(4)
+                self.assertNotIn("EAB_HOLDOUT_SALT", os.environ)
+                details = json.loads((root / "details.json").read_text())
+                self.assertFalse(details["ok"])
+                self.assertIn("canary", details["error"])
+                self.assertEqual(json.loads((root / "reward.json").read_text())["certificate_passed"], 0)
+                self.assertEqual(float((root / "reward.txt").read_text()), 0.0)
+
+    def test_export_rejects_overlapping_paths_before_removal(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp)
+            root = parent / "repo"
+            root.mkdir()
+            tasks = parent / "sources/tasks"
+            tasks.mkdir(parents=True)
+            (root / "tasks").symlink_to(tasks, target_is_directory=True)
+            alias = parent / "alias"
+            alias.symlink_to(root, target_is_directory=True)
+            export = parent / "export"
+            export.mkdir()
+            (export / "tasks").symlink_to(tasks, target_is_directory=True)
+            with patch("eab.evaluation.shutil.rmtree") as remove:
+                for dest in (root, parent, root / "out", alias, alias / "out", root / "tasks",
+                             tasks, tasks.parent, tasks / "out", export):
+                    with self.subTest(dest=dest), self.assertRaisesRegex(ValueError, "overlap|symlink"):
+                        export_release(root, dest)
+                remove.assert_not_called()
+
+    def test_import_uses_unrounded_valid_scores_and_rejects_bad_numbers(self) -> None:
+        passing = dict(certificate_passed=1, effective_speedup=2.0, pooled_speedup=2.5)
+        trials = [
+            ("near", dict(passing, effective_speedup=1.9996)),
+            ("near", dict(passing, effective_speedup=1.9999)),
+            ("exact", passing),
+            ("exact", dict(passing, effective_speedup=99, certificate_passed=0)),
+            ("scalar", {"reward": 0.75}),
+            ("flag", dict(passing, certificate_passed="0")),
+            ("missing", {"effective_speedup": 2.0}),
+            ("text", dict(passing, effective_speedup="inf")),
+            ("huge", dict(passing, effective_speedup=10**400)),
+            ("negative", dict(passing, solution_ms=-1)),
+            ("boolean", dict(passing, effective_speedup=True)),
+        ]
+        for field in ("effective_speedup", "pooled_speedup", "baseline_ms", "solution_ms",
+                      "reward", "time_saved_pct", "group_a_speedup"):
+            for bad in (float("nan"), float("inf")):
+                trials.append((f"{field}-{bad}", {**passing, field: bad}))
+        active = [{"id": pid, "track": "test"} for pid in sorted({pid for pid, _ in trials})]
+        with tempfile.TemporaryDirectory() as tmp:
+            for idx, (pid, rewards) in enumerate(trials):
+                trial = Path(tmp) / f"trial{idx:03d}"
+                trial.mkdir()
+                payload = {"task_name": pid, "verifier_result": {"rewards": rewards}}
+                (trial / "result.json").write_text(json.dumps(payload), encoding="utf-8")
+            with patch("eab.evaluation.load_benchmark_snapshot", return_value={"active_problems": active}):
+                report = import_harbor_job(Path(tmp), REPO_ROOT)
+        json.dumps(report, allow_nan=False)
+        rows = {row["id"]: row for row in report["results"]}
+        self.assertEqual(rows["near"]["effective_speedup"], 1.9999)
+        self.assertFalse(rows["near"]["solved_at_2x"])
+        self.assertTrue(rows["exact"]["solved_at_2x"])
+        self.assertEqual(report["summary"]["certificate_passed"], 2)
+        self.assertEqual(report["summary"]["solved_at_2x"], 1)
+        self.assertEqual(report["summary"]["peak_speedup"], 2.0)
 
 
 class TestEndlessAccelBench(unittest.TestCase):

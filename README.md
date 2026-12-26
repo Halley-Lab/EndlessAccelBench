@@ -48,20 +48,20 @@ From the repository root, install `eab` and export the verified tasks in [Harbor
 
 ```bash
 pip install -e ".[science]"
-eab export --out _export
+eab export --out ../eab-export
 ```
 
 Run the baseline to check the containers and verifiers.
 
 ```bash
-harbor run -p _export/tasks --agent oracle
+harbor run -p ../eab-export/tasks --agent oracle
 ```
 
 <details>
 <summary>Evaluate an agent and inspect the results</summary>
 
 ```bash
-harbor run -p _export/tasks \
+harbor run -p ../eab-export/tasks \
   --agent codex \
   --model openai/gpt-6.3-astra \
   --n-concurrent 4

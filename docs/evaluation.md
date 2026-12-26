@@ -19,8 +19,8 @@ You can evaluate a full coding agent in Harbor (`1 CPU` Docker container) or tes
 Export the active verified suite (where public `solution/solve.sh` runs the `1.00×` baseline as a certificate **Smoke Oracle** while fast solutions remain off-repo), run an agent in Harbor, and import the job:
 
 ```bash
-eab export --out _export
-harbor run -p _export/tasks -a codex -m openai/gpt-6.3-astra
+eab export --out ../eab-export
+harbor run -p ../eab-export/tasks -a codex -m openai/gpt-6.3-astra
 
 eab import-harbor jobs/<timestamp> \
   --harness codex \
@@ -34,11 +34,11 @@ eab import-harbor jobs/<timestamp> \
 To evaluate single-shot or API-generated solutions without an interactive agent harness:
 
 ```bash
-eab export --out _export
+eab export --out ../eab-export
 
 # Write {"id": "<task-id>", "code": "..."} lines to attempts.jsonl, then grade:
 eab eval attempts.jsonl \
-  --release _export \
+  --release ../eab-export \
   --model gpt-6.3-astra \
   --harness minimal-scaffold \
   --effort xhigh \

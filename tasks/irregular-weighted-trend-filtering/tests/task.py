@@ -93,11 +93,11 @@ def verify(inp, out, ref_out):
         return False
     if not np.issubdtype(X.dtype, np.floating) or not np.issubdtype(U.dtype, np.floating):
         return False
-    if not (bool(np.all(np.isfinite(X))) and bool(np.all(np.isfinite(U)))):
-        return False
-
     Xf = np.asarray(X, dtype=np.float64)
-    Uf = np.clip(np.asarray(U, dtype=np.float64), -lam, lam)
+    Uf = np.asarray(U, dtype=np.float64)
+    if not (np.all(np.isfinite(Xf)) and np.all(np.isfinite(Uf))):
+        return False
+    Uf = np.clip(Uf, -lam, lam)
     dt = np.diff(t)
     d0 = (1.0 / dt[:-1])[:, None]
     d2 = (1.0 / dt[1:])[:, None]

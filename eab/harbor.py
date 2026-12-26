@@ -243,9 +243,9 @@ def audit_tbs_quality_gates(task_dir: Path, toml_data: Dict[str, Any]) -> List[s
 CONTAINER_EVALUATE_PY = '''"""Standalone Harbor container verifier (`tests/evaluate.py`).
 
 Executes inside the air-gapped Harbor container (with zero external framework dependencies beyond Python + NumPy/SciPy),
-verifies AST sandbox safety, runs the mathematical certificate on all public and hidden holdout instances, performs
+verifies AST sandbox safety, checks public, holdout and live canary instances, performs
 paired interleaved cold-module A/B timing against `/tests/baseline_ref.py`, and writes `/logs/verifier/reward.txt`
-(raw effective speedup `x`, or `0.0` on failure) and `/logs/verifier/reward.json`.
+(fraction of time saved, or `0.0` on failure) and `/logs/verifier/reward.json`.
 """
 
 from __future__ import annotations
@@ -389,8 +389,7 @@ def _lint(source: str, label: str, req_fns: Tuple[str, ...]) -> ast.Module:
     return tree
 
 
-def _holdout_seeds(pid: str, count: int) -> List[int]:
-    salt = os.environ.get("EAB_HOLDOUT_SALT", "").strip()
+def _holdout_seeds(pid: str, count: int, salt: str) -> List[int]:
     prefix = f"hee-opt-holdout:{salt}:{pid}" if salt else f"hee-opt-holdout:{pid}"
     out: List[int] = []
     for i in range(count):
@@ -407,6 +406,7 @@ def _write_rewards(out_dir: Path, reward: float, payload: Dict[str, float | int]
 
 
 def main() -> int:
+    salt = os.environ.pop("EAB_HOLDOUT_SALT", "").strip()
     for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS"):
         os.environ[k] = "1"
     parser = argparse.ArgumentParser()
@@ -438,7 +438,8 @@ def main() -> int:
         base_solve = base_env["solve"]
 
         pub_seeds = [101 + i * 17 for i in range(cases)]
-        hold_seeds = _holdout_seeds(pid, cases)
+        hold_seeds = _holdout_seeds(pid, cases, salt)
+        canary_seed = int.from_bytes(os.urandom(4), "big") % (2**31 - 2) + 1
         group_positions: Dict[str, List[int]] = {}
         if timing_groups:
             gen_group = task_env["generate_group"]
@@ -448,10 +449,12 @@ def main() -> int:
             inputs = [gen_group(s, timing_groups[i % w], i // w) for i, s in enumerate(pub_seeds)] + [
                 gen_hold_group(s, timing_groups[i % w], i // w) for i, s in enumerate(hold_seeds)
             ]
+            inputs.append(gen_hold_group(canary_seed, timing_groups[0], 0))
         else:
             gen_pub = task_env["generate"]
             gen_hold = task_env.get("generate_holdout", gen_pub)
             inputs = [gen_pub(s) for s in pub_seeds] + [gen_hold(s) for s in hold_seeds]
+            inputs.append(gen_hold(canary_seed))
 
         refs = [base_solve(copy.deepcopy(inp)) for inp in inputs]
         sol_code = compile(ast.parse(sol_src, "solution.py"), "solution.py", "exec")
@@ -467,10 +470,13 @@ def main() -> int:
             if sol_elapsed > time_limit_s:
                 raise TimeoutError(f"exceeded TIME_LIMIT_S ({time_limit_s:g}s)")
             if not bool(ver_fn(copy.deepcopy(inp), copy.deepcopy(out), copy.deepcopy(refs[idx]))):
+                if idx >= 2 * cases:
+                    raise ValueError("failed randomized holdout canary certificate")
                 raise ValueError(f"failed mathematical certificate on case {idx}")
 
-        bench_inputs = inputs[cases:]
-        bench_refs = refs[cases:]
+        # Only the deterministic holdouts participate in timing.
+        bench_inputs = inputs[cases : 2 * cases]
+        bench_refs = refs[cases : 2 * cases]
         w_env: Dict[str, Any] = {"__name__": "solution.py", "__builtins__": _builtins()}
         exec(sol_code, w_env)
         for inp in bench_inputs[:2]:
@@ -520,8 +526,9 @@ def main() -> int:
 
         for r in range(rounds):
             tb = ts = 0
-            start = r % len(batches)
-            for b_idx, (grp, idxs) in enumerate(batches[start:] + batches[:start]):
+            for offset in range(len(batches)):
+                b_idx = (r + offset) % len(batches)
+                grp, idxs = batches[b_idx]
                 if (r + b_idx) % 2 == 0:
                     b_t = _time_base(idxs)
                     s_t, outs = _time_sol(idxs)
@@ -544,25 +551,23 @@ def main() -> int:
         eff = min([pooled, *g_meds.values()])
         b_ms = round(statistics.median(base_ms_list), 3)
         s_ms = round(statistics.median(sol_ms_list), 3)
-        eff_r = round(eff, 4)
-        pooled_r = round(pooled, 4)
         ts_unit = round(max(0.0, 1.0 - 1.0 / eff), 4) if eff >= 1.05 else 0.0
 
         reward_json: Dict[str, float | int] = {
             "reward": ts_unit,
             "time_saved_pct": round(100.0 * ts_unit, 2),
             "solved_at_2x": 1 if eff >= 2.0 else 0,
-            "effective_speedup": eff_r,
-            "pooled_speedup": pooled_r,
+            "effective_speedup": eff,
+            "pooled_speedup": pooled,
             "certificate_passed": 1,
             "baseline_ms": b_ms,
             "solution_ms": s_ms,
         }
         for g, val in g_meds.items():
-            reward_json[f"group_{re.sub(r'[^a-z0-9_]', '_', g)}_speedup"] = round(val, 4)
+            reward_json[f"group_{re.sub(r'[^a-z0-9_]', '_', g)}_speedup"] = val
 
         _write_rewards(args.out_dir, ts_unit, reward_json, {"ok": True, "task_id": pid, **reward_json})
-        print(f"[PASS] {pid}: time_saved={100.0 * ts_unit:.1f}% | effective_speedup={eff_r:.3f}x (pooled={pooled_r:.3f}x; {b_ms:.2f} ms -> {s_ms:.2f} ms)")
+        print(f"[PASS] {pid}: time_saved={100.0 * ts_unit:.1f}% | effective_speedup={eff:.3f}x (pooled={pooled:.3f}x; {b_ms:.2f} ms -> {s_ms:.2f} ms)")
         return 0
     except Exception as exc:  # noqa: BLE001
         fail_payload: Dict[str, float | int] = {

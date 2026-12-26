@@ -94,9 +94,9 @@ def _hero(snap: Row, peak: float) -> str:
         (f'{counts["tracks_covered"]}/{counts["tracks_total"]}', "Tracks seeded"),
     ]
     values = "".join(f'<div><dt>{label}</dt><dd>{value}</dd></div>' for value, label in stats)
-    harbor_run = HARBOR.format(path="_export/tasks").replace(" -m ", " \\\n  -m ")
+    harbor_run = HARBOR.format(path="../eab-export/tasks").replace(" -m ", " \\\n  -m ")
     quick = tabs("quick", "Quickstart", [
-        ("harbor", "Harbor", command("eab export --out _export\n" + harbor_run)),
+        ("harbor", "Harbor", command("eab export --out ../eab-export\n" + harbor_run)),
         ("local", "Local CLI", command('pip install -e ".[science]"\neab scores')),
     ])
     top_blind = boards["blind_models"][0] if boards.get("blind_models") else None

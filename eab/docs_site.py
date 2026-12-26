@@ -149,7 +149,8 @@ def contributors(snap: Dict[str, Any], people: str) -> str:
     </section>
     <section class="section" id="tracks"><h2>Domain tracks</h2>
       <p class="note">{counts["tracks_covered"]} of {counts["tracks_total"]} tracks have verified tasks.
-      Open a Task Proposal Issue before starting implementation (one task per pull request).</p>
+      Track slugs are kept stable for backwards compatibility with existing Harbor tasks and evaluation records.
+      Open a Task Proposal Issue before starting implementation (one task per pull request; select <code>other</code> in the proposal form if your problem falls outside the listed tracks).</p>
       <ul class="tracks">{"".join(tracks)}</ul>
       <h3>Create a task in 3 commands</h3>
       {command('eab new my-task --track linear-algebra-pde --certificate kkt-implicit-residual --provenance "DOI / arXiv" --proposer @your-handle')}

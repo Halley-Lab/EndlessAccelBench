@@ -17,7 +17,7 @@ To prevent fast solutions from leaking into public training corpora, all model a
 
 ## 2. Task files and test-case design
 
-Open a **Task Proposal Issue** first to align on scope (one task per pull request). After scaffolding with `eab new`, complete three components:
+Open a **Task Proposal Issue** first to align on scope (one task per pull request; select `other` in the proposal form if your problem sits outside the existing domain tracks or explores a new exact mathematical certificate class). After scaffolding with `eab new`, complete three components:
 
 1. **`1.00×` baseline (`environment/baseline.py` or `environment/baseline.cpp`)**
    - Clean single-thread reference implementation (`15 ms – 10 s` batch runtime) free of artificial slowdowns or unvectorized toy loops.

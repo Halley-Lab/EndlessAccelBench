@@ -104,9 +104,9 @@ def verify(inp, out, ref_out):
     if assign.shape != (ni,) or u.shape != (ni,) or v.shape != (nh,):
         return False
     if not (
-        np.issubdtype(assign.dtype, np.integer)
-        and np.issubdtype(u.dtype, np.integer)
-        and np.issubdtype(v.dtype, np.integer)
+        np.issubdtype(assign.dtype, np.signedinteger)
+        and np.issubdtype(u.dtype, np.signedinteger)
+        and np.issubdtype(v.dtype, np.signedinteger)
     ):
         return False
 
@@ -119,7 +119,7 @@ def verify(inp, out, ref_out):
         return False
 
     max_bound = 10**15
-    if int(np.max(np.abs(u64))) > max_bound or int(np.max(np.abs(v64))) > max_bound:
+    if any(np.any(p < -max_bound) or np.any(p > max_bound) for p in (u64, v64)):
         return False
     if bool(np.any(u64[:, None] + v64[None, :] > W)):
         return False

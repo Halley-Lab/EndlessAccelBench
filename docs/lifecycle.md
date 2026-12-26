@@ -15,7 +15,7 @@ Maintainers run `eab verify` to promote a calibrated task and assign its difficu
 
 ## Saturation retirement
 
-`eab.json` defines an explicit, auditable retirement rule (`retirement_policy`): an active task becomes eligible for retirement once **at least 3 distinct model families** eliminate **85% or more of baseline runtime (`Time Saved ≥ 85%`, equivalent to `≥ 6.67×`)** and **60 days** elapse without any submission improving `S*` by at least **`1.10×`**. Retired tasks remain accessible in the repository archive (`eab ls --retired` and `eab export --include-retired --out _archive`).
+`eab.json` defines an explicit, auditable retirement rule (`retirement_policy`): an active task becomes eligible for retirement once **at least 3 distinct model families** eliminate **85% or more of baseline runtime (`Time Saved ≥ 85%`, equivalent to `≥ 6.67×`)** and **60 days** elapse without any submission improving `S*` by at least **`1.10×`**. Retired tasks remain accessible in the repository archive (`eab ls --retired` and `eab export --include-retired --out ../eab-archive`).
 
 ```bash
 eab retire <task-id> \

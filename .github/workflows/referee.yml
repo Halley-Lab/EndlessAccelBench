@@ -36,8 +36,10 @@ jobs:
           TMP_DIR="$(mktemp -d)"
           TASK_DIR="tasks/certified-asymmetric-uot"
           HARBOR_VERIFIER_LOG_DIR="$TMP_DIR/logs" EAB_SOLUTION_PATH="$PWD/$TASK_DIR/environment/baseline.py" bash "$TASK_DIR/tests/test.sh"
-          test -s "$TMP_DIR/logs/reward.txt"
-          test -s "$TMP_DIR/logs/reward.json"
+          # A certified baseline can save zero time. Check the certificate and both score files.
+          jq -e --slurpfile score "$TMP_DIR/logs/reward.txt" \
+            '.certificate_passed == 1 and .reward >= 0 and .reward <= 1 and $score == [.reward]' \
+            "$TMP_DIR/logs/reward.json"
           rm -rf "$TMP_DIR"
       - name: Unit tests
         run: python -m unittest discover -s tests -v

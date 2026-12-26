@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from collections import Counter
+from contextlib import redirect_stdout
 from html.parser import HTMLParser
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -496,11 +498,20 @@ class TestEndlessAccelBench(unittest.TestCase):
             self.assertIn('href="challenges/"', home)
             self.assertIn('href="../challenges/#contribute"', people)
             challenge_page = (out / "challenges/index.html").read_text(encoding="utf-8")
-            self.assertIn('id="community-01"', challenge_page)
             self.assertNotIn("brief", challenge_page.lower())
-            self.assertIn("blob/main/challenges/round_01.txt", llms)
-            self.assertFalse((out / "challenges/round_01.txt").exists())
-            self.assertIn("reference=community-01", challenge_page)
+            for number, task_id in (("01", "eit-adjoint-tomography"), ("02", "tree-logdet-pullback")):
+                self.assertIn(f'href="#community-{number}"', challenge_page)
+                self.assertIn(f'id="community-{number}"', challenge_page)
+                query = f"template=input_challenge.yml&amp;task_id={task_id}&amp;reference=community-{number}"
+                self.assertIn(query, challenge_page)
+                brief = f"challenges/round_{number}.txt"
+                self.assertIn(f"blob/main/{brief}", llms)
+                self.assertTrue((REPO_ROOT / brief).is_file())
+                self.assertFalse((out / brief).exists())
+            self.assertIn('href="../#task-tree-logdet-pullback"', challenge_page)
+            self.assertIn("python -m challenges.round_02", challenge_page)
+            self.assertIn("template=repair_idea.yml&amp;task_id=tree-logdet-pullback&amp;reference=community-02",
+                          challenge_page)
             for filename in ("pilot.json", "records.json"):
                 self.assertEqual((REPO_ROOT / "challenges" / filename).read_bytes(),
                                  (out / "challenges" / filename).read_bytes())
@@ -610,8 +621,6 @@ class TestEndlessAccelBench(unittest.TestCase):
         self.assertEqual(after["verified_tasks"], ["first", "retired"])
 
     def test_open_grid_round(self) -> None:
-        from contextlib import redirect_stdout
-        from io import StringIO
         from challenges.public_cases import renumber
         from challenges.round_01 import cell_order, run
         log = StringIO()
@@ -621,6 +630,72 @@ class TestEndlessAccelBench(unittest.TestCase):
         for order in ([1, 2, 2, 0], [0, 1, 2, 4], [1, 2], [0.0, 1.0, 2.0, 3.0]):
             with self.assertRaisesRegex(ValueError, "permutation"):
                 renumber({"nx": 2, "ny": 2}, order)
+
+    def test_open_tree_round(self) -> None:
+        from challenges.round_02 import node_order, run
+
+        log = StringIO()
+        with redirect_stdout(log):
+            run(node_order)
+        table = log.getvalue()
+        self.assertIn("| Group | Nodes | Original rounds | Relabeled rounds | Both checks |", table)
+        self.assertEqual(table.count("| branching |"), 3)
+        self.assertEqual(table.count("| spine |"), 3)
+        self.assertEqual(table.count("| Pass |"), 6)
+        self.assertIn("| spine | 5017 | 33 | 2631 | Pass |", table)
+
+        # Skipping the inverse permutation must fail the second certificate.
+        with patch("challenges.round_02.unrelabel_tree_output", lambda out, ids: out):
+            with redirect_stdout(StringIO()), self.assertRaisesRegex(ValueError, "original"):
+                run(node_order)
+
+    def test_tree_contraction_rounds(self) -> None:
+        from challenges.round_02 import contraction_rounds, node_order
+
+        self.assertEqual(contraction_rounds({"edges": np.empty((0, 2), int)}), 0)
+        self.assertEqual(contraction_rounds({"edges": np.array([[0, 1], [2, 0], [0, 3]])}), 1)
+        # On this path node 2 is a local minimum. It can only be compressed
+        # alongside leaf 4 if its child 3 is not itself a leaf.
+        path = np.array([[0, 1], [2, 1], [2, 3], [4, 3]])
+        self.assertEqual(contraction_rounds({"edges": path[:-1]}), 3)
+        self.assertEqual(contraction_rounds({"edges": path}), 3)
+        order = node_order(path, 5)
+        self.assertEqual(order[0], 0)
+        self.assertEqual(contraction_rounds({"edges": np.argsort(order)[path]}), 4)
+
+    def test_tree_relabeling_moves_node_blocks_and_preserves_edges(self) -> None:
+        from challenges.public_cases import TREE, relabel_tree, unrelabel_tree_output
+
+        root = REPO_ROOT / "tasks" / TREE
+        task = runpy.run_path(str(root / "tests/task.py"))
+        original = task["generate_group"](7, "branching", 0)
+        n = len(original["D"])
+        # A non-involutive permutation that also changes the baseline's root.
+        order = np.roll(np.arange(n, dtype=np.uint32), 1)
+        changed, new_of_old = relabel_tree(original, order)
+        np.testing.assert_array_equal(new_of_old, (np.arange(n) + 1) % n)
+        np.testing.assert_array_equal(changed["edges"], (original["edges"] + 1) % n)
+        np.testing.assert_array_equal(changed["B"], original["B"])
+        np.testing.assert_array_equal(changed["D"], np.roll(original["D"], 1, axis=0))
+        np.testing.assert_array_equal(changed["U"], np.roll(original["U"], 3, axis=0))
+        out = runpy.run_path(str(root / "environment/baseline.py"))["solve"](changed)
+        restored = unrelabel_tree_output(out, new_of_old)
+        self.assertEqual(restored["logdet"], out["logdet"])
+        np.testing.assert_array_equal(restored["cross"], out["cross"])
+        self.assertTrue(task["verify"](changed, out, None))
+        self.assertTrue(task["verify"](original, restored, None))
+
+    def test_tree_relabeling_rejects_invalid_permutations(self) -> None:
+        from challenges.public_cases import relabel_tree, unrelabel_tree_output
+
+        blocks = np.zeros((4, 3, 3))
+        for order in ([0, 1, 1, 3], [0, 1, 2, 4], [-1, 0, 1, 2], [0, 1, 2],
+                      [[0, 1], [2, 3]], np.arange(4, dtype=float), np.ones(4, dtype=bool)):
+            with self.subTest(order=order):
+                with self.assertRaisesRegex(ValueError, "permutation"):
+                    relabel_tree({"D": blocks}, order)
+                with self.assertRaisesRegex(ValueError, "permutation"):
+                    unrelabel_tree_output({"diag": blocks}, order)
 
     def test_pilot_public_transformations(self) -> None:
         from challenges.public_cases import EIT, TOEPLITZ, check

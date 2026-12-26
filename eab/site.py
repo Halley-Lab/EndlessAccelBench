@@ -27,10 +27,10 @@ def _artifacts_for_task(task: Row) -> Tuple[str, ...]:
     return ("instruction.md", "task.toml", base_rel, "tests/task.py", "README.md")
 HARBOR = "harbor run -p {path} -a codex -m openai/gpt-6.3-astra"
 TRACKS = {
-    "sequence-matrix-kernels": "Matrix kernels",
-    "convex-optimal-transport": "Convex & OT",
-    "graph-combinatorial": "Graphs",
-    "linear-algebra-pde": "Linear algebra & PDE",
+    "sequence-matrix-kernels": "Numerical linear algebra",
+    "convex-optimal-transport": "Optimization",
+    "graph-combinatorial": "Graphs & combinatorics",
+    "linear-algebra-pde": "Differential equations",
     "signal-statistics": "Signal & statistics",
     "algebra-geometry-coding": "Algebra & geometry",
 }

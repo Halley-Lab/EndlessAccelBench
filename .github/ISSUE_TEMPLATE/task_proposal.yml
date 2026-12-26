@@ -7,13 +7,15 @@ body:
     id: track
     attributes:
       label: Domain Track
+      description: Track slugs are preserved for compatibility with existing tasks and evaluations; select `other` if your task spans or sits outside the current tracks.
       options:
-        - sequence-matrix-kernels (Sequence & Structured Matrix Kernels)
-        - convex-optimal-transport (Convex Optimization & Optimal Transport)
+        - sequence-matrix-kernels (Numerical Linear Algebra)
+        - linear-algebra-pde (Numerical Differential Equations)
+        - convex-optimal-transport (Optimization)
         - graph-combinatorial (Graph & Combinatorial Optimization)
-        - linear-algebra-pde (Numerical Linear Algebra & PDE Simulation)
-        - signal-statistics (Signal Recovery & Statistical Inference)
+        - signal-statistics (Signal Processing & Statistics)
         - algebra-geometry-coding (Exact Algebra, Computational Geometry & Coding)
+        - other (Propose a new or cross-cutting domain track — describe below)
     validations:
       required: true
   - type: dropdown
@@ -29,12 +31,14 @@ body:
     id: certificate
     attributes:
       label: Mathematical Certificate Class
+      description: Admitted PRs must use one of the 5 exact self-verifying mathematical certificate classes and pass all 8 red-team probes. Select `other` only to discuss a new exact certificate class during proposal review.
       options:
         - primal-dual-gap (Primal-Dual Duality Gap Certificate)
         - exact-lp-slackness (Exact Rational/Integer Primal-Dual Complementary Slackness)
         - kkt-implicit-residual (KKT & Implicit-Differentiation Residual Certificate)
         - operator-invariant (Exact Algebraic / Conservation / Operator Residual Certificate)
         - arbitrary-precision-oracle (Out-of-Clock Arbitrary-Precision Decimal/Rational Oracle)
+        - other (Propose a new exact self-verifying mathematical certificate — PR admission still requires passing all 8 red-team probes)
     validations:
       required: true
   - type: textarea

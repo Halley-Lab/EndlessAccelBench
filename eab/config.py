@@ -9,11 +9,11 @@ from typing import Any, Dict, List, Set
 CONFIG_FILE = "eab.json"
 
 DEFAULT_TRACKS: Dict[str, str] = {
-    "sequence-matrix-kernels": "Sequence & Structured Matrix Kernels",
-    "convex-optimal-transport": "Convex Optimization & Optimal Transport",
+    "sequence-matrix-kernels": "Numerical Linear Algebra",
+    "convex-optimal-transport": "Optimization",
     "graph-combinatorial": "Graph & Combinatorial Optimization",
-    "linear-algebra-pde": "Numerical Linear Algebra & PDE Simulation",
-    "signal-statistics": "Signal Recovery & Statistical Inference",
+    "linear-algebra-pde": "Numerical Differential Equations",
+    "signal-statistics": "Signal Processing & Statistics",
     "algebra-geometry-coding": "Exact Algebra, Computational Geometry & Coding",
 }
 

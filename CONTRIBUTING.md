@@ -69,6 +69,7 @@ Run `eab site --out _site` to validate records and regenerate [contribution tota
    - Published scientific or upstream open-source provenance (paper DOI / arXiv with equation numbers, or library slow path);
    - Exact self-verifying mathematical certificate (`verify`);
    - Clean `1.00×` baseline plan (`python` with vectorized NumPy/SciPy or `cpp17` compiled at `-O3`) and multi-scale holdout design.
+   - If your problem does not fit an existing track (or explores a new exact mathematical certificate class), choose `other` in the proposal form so maintainers can align on categorization before PR submission. Track slugs remain stable for backwards compatibility, while PR admission strictly enforces an exact self-verifying mathematical certificate passing all 8 red-team probes.
 2. **One task per pull request**: Submit at most **one new Harbor task per pull request** once the proposal scope is confirmed.
 
 ---

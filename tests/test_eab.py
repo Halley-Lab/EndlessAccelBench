@@ -712,6 +712,19 @@ class TestEndlessAccelBench(unittest.TestCase):
         self.assertFalse(verdict2["ok"])
         self.assertTrue(any("Serial review policy" in e for e in verdict2["errors"]))
 
+    def test_track_labels_and_proposal_form_other_options(self) -> None:
+        cfg = json.loads((REPO_ROOT / "eab.json").read_text(encoding="utf-8"))
+        self.assertEqual(cfg["tracks"], DEFAULT_TRACKS)
+        self.assertNotIn("other", DEFAULT_TRACKS)
+        self.assertNotIn("other", CERTIFICATE_TYPES)
+        self.assertEqual(len(CERTIFICATE_TYPES), 5)
+
+        template = (REPO_ROOT / ".github" / "ISSUE_TEMPLATE" / "task_proposal.yml").read_text(encoding="utf-8")
+        for slug, label in DEFAULT_TRACKS.items():
+            self.assertIn(f"- {slug} ({label})", template)
+        self.assertIn("- other (Propose a new or cross-cutting domain track", template)
+        self.assertIn("- other (Propose a new exact self-verifying mathematical certificate", template)
+
 
 if __name__ == "__main__":
     unittest.main()

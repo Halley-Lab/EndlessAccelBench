@@ -107,6 +107,27 @@ def generate_group(seed, group, case_idx):
 
 
 
+def _scaled_kernel(xi, xj, h, inv_n):
+    """Compute h / (n * hypot(xi - xj, h)) for extreme coordinate scales."""
+    # A common power of two per pair keeps subtraction and hypot in range.
+    exponent = np.frexp(np.maximum(np.maximum(np.abs(xi), np.abs(xj.T)), h))[1]
+    delta = np.ldexp(xi, -exponent) - np.ldexp(xj.T, -exponent)
+    hs = np.ldexp(h, -exponent)
+    radius = np.hypot(delta, hs)
+    # If hs underflows at a coincident pair, its correlation is still one.
+    return inv_n * np.divide(hs, radius, out=np.ones_like(radius), where=radius > 0)
+
+
+def _kernel_block(xi, xj, h, inv_n, extreme):
+    if extreme:
+        return _scaled_kernel(xi, xj, h, inv_n)
+    blk = cdist(xi, xj, "sqeuclidean")
+    blk += h * h
+    np.sqrt(blk, out=blk)
+    np.divide(inv_n, blk, out=blk)
+    return blk
+
+
 def verify(inp, out, ref_out):
     _ = ref_out
     if not isinstance(out, dict) or set(out.keys()) != {"X"}:
@@ -130,7 +151,18 @@ def verify(inp, out, ref_out):
     h = float(inp["h"])
     n = x.size
     inv_n = 1.0 / n
-    h2 = h * h
+    # Leave a margin for squaring distances and h in float64.
+    extreme = h < 1e-150 or h > 1e150 or np.max(np.abs(x)) > 1e150
+    if extreme:
+        g = g / np.sqrt(h)
+
+    # Scale columns independently before applying A. A single large column
+    # must not hide a failure in a much smaller one.
+    scales = np.maximum(1.0, np.max(np.abs(Y), axis=0))
+    largest = float(np.max(scales))
+    if largest > 1e150:
+        X = X / scales
+        Y = Y / scales
 
     gx = g[:, None] * X
     kx = np.zeros_like(X)
@@ -138,26 +170,25 @@ def verify(inp, out, ref_out):
     for i0 in range(0, n, bs):
         i1 = min(n, i0 + bs)
         xi = x[i0:i1, None]
-        blk = cdist(xi, xi, "sqeuclidean")
-        blk += h2
-        np.sqrt(blk, out=blk)
-        np.divide(inv_n, blk, out=blk)
+        blk = _kernel_block(xi, xi, h, inv_n, extreme)
         kx[i0:i1] += blk @ gx[i0:i1]
         for j0 in range(0, i0, bs):
             j1 = j0 + bs
-            blk = cdist(xi, x[j0:j1, None], "sqeuclidean")
-            blk += h2
-            np.sqrt(blk, out=blk)
-            np.divide(inv_n, blk, out=blk)
+            blk = _kernel_block(xi, x[j0:j1, None], h, inv_n, extreme)
             kx[i0:i1] += blk @ gx[j0:j1]
             kx[j0:j1] += blk.T @ gx[i0:i1]
 
     ax = d[:, None] * X + g[:, None] * kx
     resid = ax - Y
-    y_frob = max(float(np.linalg.norm(Y)), 1e-30)
-    frob_rel = float(np.linalg.norm(resid)) / y_frob
-    col_y = np.maximum(np.linalg.norm(Y, axis=0), 1e-30)
-    col_rel = float(np.max(np.linalg.norm(resid, axis=0) / col_y))
+    col_y = np.linalg.norm(Y, axis=0)
+    col_r = np.linalg.norm(resid, axis=0)
+    col_rel = float(np.max(col_r / np.maximum(col_y, 1e-30)))
+    if largest > 1e150:
+        # Restore the original relative column weights in the Frobenius norm.
+        weights = scales / largest
+        col_y *= weights
+        col_r *= weights
+    frob_rel = float(np.linalg.norm(col_r)) / max(float(np.linalg.norm(col_y)), 1e-30)
     return bool(np.isfinite(frob_rel) and np.isfinite(col_rel) and frob_rel <= 1e-10 and col_rel <= 2e-10)
 
 
